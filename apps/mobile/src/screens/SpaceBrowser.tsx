@@ -10,7 +10,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { useSpaceBrowser } from '../conference/hooks/useSpaceBrowser';
 import { IconOutline, PrimaryButton } from '../ui/controls';
 import { palette as c } from './meetings/styles';
-import { RoomIllustration } from './meetings/RoomIllustration';
+import { SvgResource } from '../ui/SvgResource';
 /** Only the settled card owns an HLS preview; directory browsing never creates RTC membership. */
 export function SpaceBrowser({
   browser,
@@ -59,14 +59,6 @@ export function SpaceBrowser({
   };
   const playing = preview.state.phase === 'playing';
   const countdown = playing && preferences.autoJoin;
-  const status =
-    preview.availability === 'error'
-      ? t('native_navigation.preview_error')
-      : preview.availability === 'unavailable'
-        ? t('native_navigation.preview_unavailable')
-        : playing
-          ? text('live')
-          : t('native_navigation.preview_loading');
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       {(joinError || browser.error) && (
@@ -116,7 +108,9 @@ export function SpaceBrowser({
                   padding: 24,
                 }}
               >
-                <RoomIllustration kind="meeting" size={140} />
+                <View accessibilityLabel="VoceSpace">
+                  <SvgResource type="logo" svgSize={140} />
+                </View>
                 <Text style={s.muted}>{t('native_navigation.empty')}</Text>
                 <PrimaryButton type="ghost" onPress={browser.refresh}>
                   {t('native_navigation.refresh')}
@@ -134,7 +128,9 @@ export function SpaceBrowser({
                         { alignItems: 'center', justifyContent: 'center', paddingBottom: 180 },
                       ]}
                     >
-                      <RoomIllustration kind="meeting" size={180} />
+                      <View accessibilityLabel="VoceSpace">
+                        <SvgResource type="logo" svgSize={160} />
+                      </View>
                     </View>
                     {selected && active && !dragging && (
                       <VideoView
@@ -229,23 +225,6 @@ export function SpaceBrowser({
                         </Text>
                         <Text style={s.tag}>SPACE</Text>
                       </View>
-                      <Text numberOfLines={2} style={s.title}>
-                        {item.name}
-                      </Text>
-                      <Text style={s.muted}>{text('preview_hint')}</Text>
-                      <View
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 }}
-                      >
-                        <IconOutline name="team" size={13} color={c.muted} />
-                        <Text style={s.stats}>
-                          {item.participantCount} {text('online')} · {item.roomCount} Room
-                        </Text>
-                      </View>
-                      {selected && !playing && (
-                        <Text accessibilityLiveRegion="polite" style={[s.muted, { fontSize: 10 }]}>
-                          {status}
-                        </Text>
-                      )}
                       {selected && preview.availability === 'error' && (
                         <Pressable
                           onPress={preview.retry}
@@ -292,21 +271,6 @@ export function SpaceBrowser({
                         )}
                         <IconOutline name="arrow-right" size={16} color="#C1E1EB" />
                       </Pressable>
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          flexWrap: 'wrap',
-                          gap: 4,
-                        }}
-                      >
-                        <Text style={s.footnote}>
-                          {preferences.autoJoin
-                            ? text('auto_hint')
-                            : t('native_navigation.manual_only')}
-                        </Text>
-                        <Text style={s.footnote}>⌃ {text('swipe')}</Text>
-                      </View>
                     </View>
                   </View>
                 </View>
@@ -355,7 +319,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { color: c.text, fontSize: 24, fontWeight: '700', lineHeight: 32 },
   tag: {
     color: '#BDD0D9',
     letterSpacing: 1.5,
@@ -367,7 +330,6 @@ const s = StyleSheet.create({
     fontSize: 8,
   },
   muted: { color: '#9BB2BF', fontSize: 12, lineHeight: 19 },
-  stats: { color: c.muted, fontSize: 10 },
   mute: {
     width: 44,
     height: 44,
@@ -398,5 +360,4 @@ const s = StyleSheet.create({
   },
   joinText: { color: '#E3F5FA', fontSize: 16, fontWeight: '600' },
   progress: { position: 'absolute', top: 0, left: 0, height: 3, backgroundColor: c.accent },
-  footnote: { color: c.muted, fontSize: 9, lineHeight: 16 },
 });

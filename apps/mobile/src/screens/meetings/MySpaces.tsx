@@ -141,7 +141,11 @@ export function MySpaces({
         <Text style={s.body}>{text('choose')}</Text>
       </View>
       <View style={[s.row, { alignItems: 'stretch', gap: 8 }]}>
-        {(['meeting', 'watch', 'class'] as const).map((kind) => (
+        {([
+          'meeting',
+          // 'watch', // Hidden until watch rooms are available.
+          // 'class', // Hidden until teaching rooms are available.
+        ] as const).map((kind) => (
           <View
             key={kind}
             style={[s.typeCard, kind === 'meeting' && s.selected]}
@@ -162,7 +166,6 @@ export function MySpaces({
           </View>
         ))}
       </View>
-      <Text style={s.center}>• {text('create_hint')}</Text>
       {error && (
         <Text accessibilityRole="alert" style={{ color: '#FF8996' }}>
           {error}
@@ -182,7 +185,6 @@ export function MySpaces({
           <IconOutline name="arrow-right" size={18} color="#12303A" />
         </View>
       </PrimaryButton>
-      <Text style={s.center}>{text('footer')}</Text>
     </ScrollView>
   );
 }

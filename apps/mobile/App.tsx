@@ -1,3 +1,4 @@
+import { useStartupMediaPermissions } from './src/permissions/useStartupMediaPermissions';
 import { mobileConfig } from './src/config';
 import { useEffect } from 'react';
 import { analyticsLanguage } from '@vocespace/contracts';
@@ -156,6 +157,7 @@ export function MobileShell() {
   );
 }
 export default function App() {
+  useStartupMediaPermissions();
   const [fontsLoaded, fontError] = useFonts({
     antoutline: require('@ant-design/icons-react-native/fonts/antoutline.ttf'),
     antfill: require('@ant-design/icons-react-native/fonts/antfill.ttf'),
