@@ -216,7 +216,7 @@ export default {
   },
   native_prejoin: {
     device_error: '无法打开设备，请检查系统权限；iOS 模拟器请使用真机测试摄像头。',
-    local_only: '设备仅供本地预览；确认加入后，房主按所选状态开启设备，访客需主持人邀请才能发布。',
+    local_only: '设备仅供本地预览；所有参会者均可在加入会议后主动开启设备。',
     blur_unavailable: 'App 暂不支持视频虚化。',
     joining: '正在加入会议…',
   },
@@ -314,7 +314,8 @@ export default {
     unavailable: '当前 App 会话尚未开放此项能力，请在 Web 端设置。',
     unknown: '尚未读取',
     guest: '访客',
-    media_hint: '需要主持人邀请；点击开启后才申请设备权限并采集。',
+    media_hint: '所有参会者均可主动开启麦克风、摄像头和屏幕共享。系统权限与采集由本人确认。',
+    media_server_outdated: '当前会议服务仍要求主持人邀请，请联系部署管理员更新 API 服务后重试。',
     storage_error: '语言设置未能保存，请重新选择后重试。',
     preview: '预览',
     local_preview: '仅预览，当前会话尚未开放保存 AVO。',
@@ -1622,6 +1623,8 @@ export default {
       deleteFailed: '删除证书失败',
     },
     log: {
+      admin_required: '查看记录无需管理员令牌。清空记录需要管理员验证；验证后请再次点击清空。',
+      request_failed: '日志或清理记录请求失败，请检查服务连接后刷新重试。',
       title: '心跳日志',
       cleanup_title: '今日清理记录',
       refresh: '刷新',

@@ -39,6 +39,13 @@ it('keeps guest controls actionable, shows authorization errors, and indicates p
   const view = renderHook(() => useSharedMeetingRoom(conference, room));
   const mic = view.result.current.actions.find((a) => a.id === 'microphone')!;
   expect(mic.disabled).toBe(false);
+  const screen = view.result.current.actions.find((a) => a.id === 'screen')!;
+  expect(screen.disabled).toBe(false);
+  expect(screen.label).not.toContain('邀请');
+  expect(mic.label).not.toContain('邀请');
+  expect(view.result.current.actions.find((a) => a.id === 'camera')!.label).not.toContain('邀请');
+  act(() => screen.onPress());
+  expect(fake.toggle).toHaveBeenCalledWith('screen');
   act(() => mic.onPress());
   expect(fake.toggle).toHaveBeenCalledWith('microphone');
   fake.model.media = { ...fake.model.media, busy: 'microphone' };
@@ -51,10 +58,36 @@ it('keeps guest controls actionable, shows authorization errors, and indicates p
     error: new ApiError(403, 'MEDIA_INVITATION_REQUIRED', 'denied'),
   };
   view.rerender();
-  expect(fake.toast).toHaveBeenCalledWith('native_settings.media_hint', 3, undefined, false);
+  expect(fake.toast).toHaveBeenCalledWith('native_settings.media_server_outdated', 3, undefined, false);
   expect(view.result.current.actions[0].disabled).toBe(false);
 });
-it('never captures without server authorization and can retry after a host invitation', async () => {
+it.each(['microphone', 'camera', 'screen'] as const)(
+  'authorizes a guest %s request before starting system capture',
+  async (device) => {
+    let enabled = false;
+    let grant!: () => void;
+    const authorize = vi.fn(() =>
+      new Promise<{ sources: (typeof device)[]; invitations: [] }>((resolve) => {
+        grant = () => resolve({ sources: [device], invitations: [] });
+      }),
+    );
+    const capture = vi.fn(async (_device, value) => { enabled = value; });
+    const controller = createMediaController({
+      status: async () => ({ sources: [], invitations: [] }),
+      authorize,
+      capture,
+      enabled: (source) => source === device && enabled,
+    });
+    const request = controller.toggle(device);
+    expect(authorize).toHaveBeenCalledWith(device, '', expect.any(AbortSignal));
+    expect(capture).not.toHaveBeenCalled();
+    grant();
+    await request;
+    expect(capture).toHaveBeenCalledWith(device, true);
+    expect(controller.getSnapshot()[device]).toBe(true);
+  },
+);
+it('never captures without server authorization and can retry after the service is updated', async () => {
   let enabled = false;
   const denied = new ApiError(403, 'MEDIA_INVITATION_REQUIRED', 'denied');
   const authorize = vi

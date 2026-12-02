@@ -221,8 +221,7 @@ export default {
   native_prejoin: {
     device_error:
       'Cannot open the device. Check system permissions; use a real iPhone to test the camera.',
-    local_only:
-      'Devices are previewed locally. On joining, hosts use these choices; guests need an invitation to publish.',
+    local_only: 'Devices are previewed locally. All participants can turn on their devices after joining.',
     blur_unavailable: 'Video blur is not available in the app yet.',
     joining: 'Joining the meeting…',
   },
@@ -325,8 +324,8 @@ export default {
     unavailable: 'This feature is not available in the current App session. Use the Web settings.',
     unknown: 'Not loaded',
     guest: 'Guest',
-    media_hint:
-      'A host invitation is required. Device access and capture start only when you turn it on.',
+    media_hint: 'All participants can turn on their microphone, camera and screen sharing. System permission and capture require your action.',
+    media_server_outdated: 'The meeting service still requires a host invitation. Ask the deployment administrator to update the API service, then retry.',
     storage_error: 'Could not save the language. Select it again to retry.',
     preview: 'Preview',
     local_preview: 'Preview only. This session cannot save AVO settings yet.',
@@ -1694,6 +1693,8 @@ export default {
       deleteFailed: 'Failed to delete certificate',
     },
     log: {
+      admin_required: 'Viewing records does not require an administrator token. Verify as administrator to clear records, then click Clear again.',
+      request_failed: 'Could not load or clear logs or cleanup records. Check the service connection and retry.',
       title: 'Heartbeat Logs',
       cleanup_title: "Today's Cleanup Records",
       refresh: 'Refresh',

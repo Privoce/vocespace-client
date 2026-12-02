@@ -174,7 +174,7 @@ export function DashboardSurface({ model }: { model: DashboardModel }) {
           </>
         )}
 
-        {menuTab === 'log' && <DashboardLog title={t('dashboard.log.title')}></DashboardLog>}
+        {menuTab === 'log' && <DashboardLog title={t('dashboard.log.title')} onVerify={model.ensureHostVerified} />}
 
         {menuTab === 'recording' && <DashboardRecording />}
 

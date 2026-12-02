@@ -2,6 +2,39 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## Android 1.0.1 Google Play 封闭测试包（2026-12-02）
+
+- [x] 基于 `8f6829c` 和未提交修改，以原上传密钥构建 [VoceSpace-1.0.1-2.aab](build/mobile-20261202-015758/android/VoceSpace-1.0.1-2.aab)。最终清单：`com.vocespace`、1.0.1、versionCode 2、target SDK 36。
+- [x] Mobile/UI 类型、边界和 236 项测试通过。AAB 上传证书、bundletool、内置 JS 与 API `https://vocespace.com` 验证通过；派生测试 APK 的 16 KB ZIP 对齐及 20 个 ARM64 库 ELF 对齐通过。[日志及 SHA256SUMS](build/mobile-20261202-015758/android/)。
+- [ ] 未上传或分发；Play 编号接受情况、真机安装与 16 KB 设备运行待验收。
+
+## iOS 1.0.1 封闭测试包（2026-12-01）
+
+- [x] 基于 `8f6829c` 及当前未提交修改，本地归档并导出 [TestFlight IPA](build/mobile-20261201-201706/ios/export/VoceSpace.ipa)，版本 1.0.1 (3)。[归档、日志和 SHA256SUMS](build/mobile-20261201-201706/ios/) 已保留。
+- [x] Mobile/UI 类型、架构边界及 236 项测试通过。已核验 IPA 内主应用与广播扩展的 Apple Distribution 签名、Store 描述文件、版本、App Group 和 ReplayKit 配置，以及内置 JS 与 API `https://vocespace.com`。
+- [ ] 未上传 App Store Connect、未分发或真机安装；商店构建号可用性及屏幕共享等真机行为尚未验收。
+
+## Google Play 包名修正（2026-11-19）
+
+- [x] 用户反馈 Console 要求 `com.vocespace`；已将 Android package 改为该值，保持 iOS `com.privoce.vocespace`、API `https://vocespace.com` 和原上传密钥不变。密钥仍在原仓库外目录，未重新生成。首次编译发现自动链接缓存引用旧包名，备份并移出该生成 JSON 后重新构建成功，未 clean 原生工程。
+- [x] 新产物：[VoceSpace-com.vocespace-release.aab](build/mobile-20261119-015543/android/VoceSpace-com.vocespace-release.aab)，`1.0.0 / versionCode 1`、target SDK 36、双 ARM。基于 `8f6829c341392859896c3d89a008b7b991ab4dd5`，包含未提交包名修正，保留本会话测试/签名脚本/文档及用户技能改动。重新通过 Mobile/UI 类型、边界、配置隔离测试；未变更业务逻辑，复用本会话 224 项 Vitest 结果。
+- [x] JAR 严格签名、bundletool 校验通过；最终 AAB 清单、内置 Expo 配置、MainApplication/MainActivity、重新生成的自动链接信息均为 `com.vocespace`，清单无旧包名。派生 APK 包名、原上传证书及 16 KB ZIP 对齐通过；20 个 ARM64 库 16 KB ELF 对齐与内置 Hermes/API 校验通过。SHA-256：`9c0e7ee3581ed6fd4a350414648013c399bcc053c1987fb6b6c78457ca0d47af`；[构建日志](build/mobile-20261119-015543/android/build.log)、[完整校验目录](build/mobile-20261119-015543/android/)。
+- [ ] 新包尚待用户重新上传 Console；不代表商店已接受、测试轨道已发布或真机功能/16 KB 运行已验收。不要继续上传上一份 `com.vocespace.mobile.dev` AAB；构建号按此前首次上传信息保留为 1。
+
+## Google Play 首次上传 AAB（2026-11-19）
+
+- [x] 用户确认首次上传并保留永久包名 `com.vocespace.mobile.dev`；在仓库外 `~/Library/VoceSpaceSigning/com.vocespace.mobile.dev/` 生成 RSA 3072 上传密钥、随机密码和公开证书，目录 700 / 文件 600。证书 SHA-256：`6049d170e5442459c4d71e7a1a95506d7a3bf6f9ccff8385f6665354ad96bebf`，有效期至 2054-04-05；不是 debug key。密钥/密码未写入源码或产物，受控加密备份待用户完成。
+- [x] 新增可显式加载的 [本地上传签名脚本](scripts/android-upload-signing.init.gradle)，缺少配置时失败，成功构建签名 AAB；不修改生成工程默认测试签名。复用 `8f6829c341392859896c3d89a008b7b991ab4dd5` 与尚未提交的 Tab 测试 mock 修正，保留用户技能文档改动；无运行时代码变更。复用本会话 Mobile/UI 类型、边界、224 项 Vitest + 1 项配置隔离测试结果，AAB 内 Hermes JS 与已验证 APK 完全一致。操作说明见 [本地上传签名与 AAB](mobile_deploy.md#android-本地上传密钥与-aab)。
+- [x] 产物：[VoceSpace-play-release.aab](build/mobile-20261119-013231/android/VoceSpace-play-release.aab)，`1.0.0 / versionCode 1`，target SDK 36，双 ARM，内置 API `https://vocespace.com`。SHA-256：`78284e189a419a4cf3ee2dcc41e6ac071be49b3d03500f6c1c4c88abecb158ac`。JAR 严格签名校验、官方 bundletool 1.18.3 结构/清单校验、公开配置/内置 JS 和 20 个 ARM64 库 16 KB ELF 对齐通过；BundleConfig 为 `PAGE_ALIGNMENT_16K`。由 AAB 生成的验证 APK 签名、16 KB ZIP 对齐通过。Jarsigner 保留 AGP ZIP 条目顺序（JarInputStream）与 POSIX 属性提示，严格校验退出码为 0；bundletool 正常生成 APK。证据见 [构建与校验目录](build/mobile-20261119-013231/android/)。
+- [ ] 用户随后尝试上传，Console 因包名不符拒绝此包；已由上方 `com.vocespace` 新产物替代。Play App Signing 配置、内部测试发布及真机运行仍未验收。正式上传密钥签名与已装 debug APK 不同，不自动卸载或清除数据；Google 分发后的签名由 Play App Signing 决定。
+
+## Android 测试 APK（2026-11-19）
+
+- [x] 基于 `8f6829c341392859896c3d89a008b7b991ab4dd5`，初始工作区干净；仅补充 Tab 语言测试的启动权限 Hook mock，避免加载原生 WebRTC 的 Flow 源码，未修改运行时代码。Mobile/UI 类型、边界、224 项 Vitest 与 1 项构建配置隔离测试通过；测试修正尚未提交。
+- [x] Node 24.12.0 / pnpm 10.27.0 / JDK 17.0.21 / Build Tools 36.0.0，保留原生工程后非 clean prebuild，双 ARM Release 编译通过并内置 Hermes JS。产物：[VoceSpace-test.apk](build/mobile-20261119-004909/android/VoceSpace-test.apk)，`1.0.0 (versionCode 1)` / `com.vocespace.mobile.dev`，debug keystore 测试签名；证书 SHA-256 与 11-17 会话校验记录一致，旧包本机已不可用，未重新比对旧 APK。
+- [x] APK v2 签名、非 debuggable、ZIP 16 KB 对齐通过；20 个 ARM64 库 LOAD 段至少 16 KB、20 个 ARM32 库至少 4 KB 对齐。内置 API 为 `https://vocespace.com`，公开字段与部署配置的 Expo 投影一致，未包含私有配置或签名凭据文件。SHA-256：`dc415f48108d70acacefc3ecea96ccfa68d90bd513b769c5b95f335d999235fe`；[构建日志](build/mobile-20261119-004909/android/build.log)、[测试日志](build/mobile-20261119-004909/android/checks-after-fix.log)、[内容/ELF 校验](build/mobile-20261119-004909/android/content-elf-check.log)。
+- [ ] 未上传商店、安装设备、分发或部署 Web/API；登录/会议、启动权限与设备采集、白板/附件/屏幕共享、HLS 首帧及 16 KB 设备运行仍待真机验收。沿用构建号仅供本地测试，未核验商店上传编号；iOS 不在本次范围。
+
 ## Mobile 白板、设备反馈与预览启播（2026-11-17）
 
 - [x] 补充白板工具栏与自己的笔迹编辑，串行同步避免撤销被旧请求覆盖；工具图标/文字统一点击，已有白板直接展开，创建操作显示等待状态。
@@ -905,3 +938,24 @@
 - [x] 注释隐藏一起看/教学房间类型，删除创建提示与底部说明；见 [交付说明](docs/mobile-startup-permissions-2026-11-19.md)。
 - [x] Mobile 类型、依赖边界、差异检查及 12 项权限/系统交互测试通过。
 - [ ] iOS/Android 真机系统授权弹窗和页面布局待确认。
+
+## Mobile 屏幕共享权限与后台连接（2026-12-01）
+
+- [x] 所有已确认成员可主动共享屏幕，无需主持人邀请；保留会话/成员/RTC 绑定校验，麦克风与摄像头仍按原规则授权，同步更新中英俄提示。
+- [x] 共享引起的本次后台访问保留会议连接到返回前台；轨道停止/暂时消失不再直接触发普通后台退会，后台仍暂停麦克风/摄像头。见 [修复与验收说明](docs/mobile-screen-sharing-2026-12-01.md)。
+- [x] 全量 61 个测试文件、236 项测试、Mobile/API/全项目类型检查、依赖边界、API 构建、部署初始化及差异检查通过。
+- [ ] 新 API 部署与 Android 包重建尚未执行；单 App/整屏共享返回、远端画面和 iOS 真机仍待验证，尚不能认定所有断联原因已排除。
+
+## Native 全员主动开启设备（2026-12-03）
+
+- [x] 按用户最新要求移除麦克风、摄像头及屏幕共享的主持人邀请门槛，保留已确认成员和 RTC 身份校验；控制栏和中英俄说明同步更新。
+- [x] 旧 API 返回 MEDIA_INVITATION_REQUIRED 时显示服务需要更新的明确提示，不再将通用设备说明当成失败原因。见 [交付说明](docs/mobile-media-access-2026-12-03.md)。
+- [x] 61 个测试文件 / 238 项测试、Mobile/API/全项目类型检查、边界、API 构建、部署初始化及差异检查通过。
+- [ ] App 实际连接的 API 部署/重启、新安装包与非主持人三种设备真机回归尚未完成；本地构建不代表线上授权规则已更新。
+
+## Dashboard 日志鉴权（2026-12-03）
+
+- [x] 按用户明确要求，心跳日志/清理记录直接读取；仅主动清空记录要求管理员凭证。服务端精确限定 GET 只读参数组合，防止混入管理动作绕过鉴权；Web 不再对读取设置管理员验证门槛。
+- [ ] Web/API 制品部署和线上读取回归尚未执行；后台任务独立于浏览器运行，其线上健康状态需另查 worker 日志。见 [修复说明](docs/dashboard-log-auth-2026-12-03.md)。
+
+- [x] 验证：62 个测试文件 / 243 项测试、全项目/API 类型、相关 Web lint、依赖边界、API 构建、部署初始化及差异检查通过。

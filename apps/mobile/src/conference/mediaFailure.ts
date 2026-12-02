@@ -3,7 +3,8 @@ import { ApiError } from '@vocespace/client-sdk';
 export function mediaFailure(error: unknown, t?: (key: string) => string) {
   if (error instanceof ApiError) {
     if (error.code === 'MEDIA_INVITATION_REQUIRED')
-      return t?.('native_settings.media_hint') || '请先让房主邀请你开启此设备，再点击开启。';
+      return t?.('native_settings.media_server_outdated') ||
+        '当前会议服务仍要求主持人邀请，请联系部署管理员更新 API 服务后重试。';
     if (error.status === 401 || error.status === 403) return '会议权限已变化，请退出后重新加入。';
     return '设备授权服务暂不可用，请重试。';
   }

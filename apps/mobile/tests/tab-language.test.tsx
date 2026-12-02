@@ -9,6 +9,7 @@ vi.mock('../src/i18n', () => ({ useI18n: () => ({ t: createTranslator(locale) })
 vi.mock('../src/account/hooks/useAccount', () => ({ useAccount: () => ({ ready: true, profile: {}, signedIn: false }) }));
 vi.mock('../src/settings/hooks/useLocalSettings', () => ({ useLocalSettings: () => ({ ready: true, settings: { nickname: '' } }) }));
 vi.mock('../src/conference/hooks/useConference', () => ({ useConference: () => ({ state: { phase: 'idle' } }) }));
+vi.mock('../src/permissions/useStartupMediaPermissions', () => ({ useStartupMediaPermissions: () => {} }));
 vi.mock('../src/ui/controls', () => ({
   TabBar: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   TabItem: ({ title }: { title: string }) => <button>{title}</button>,

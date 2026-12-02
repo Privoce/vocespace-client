@@ -40,6 +40,8 @@ apps/mobile 以 Hook / 视图拆分，当前四 Tab：主页、会议、消息�
 
 Native 的 src/api 注入安全存储和 SDK，凭证使用按 API 地址隔离的 SecureStore；src/conference/controller.ts 持有唯一正式会话，room.ts 管理 LiveKit/AudioSession。取消、切 Tab、普通后台要释放连接；独立获邀屏幕共享时后台暂停麦克风/摄像头并保留屏幕连接，停止共享后继续清理；清理未完成禁止替换连接。初始连接仅观众；后续发布必须经过独立的主持人邀请与服务端 source 授权，不能把 UI 上的关闭按钮当作服务端禁止发布的依据。
 
+2026-12-01 用户调整（覆盖上文屏幕邀请限制及停止共享立即退出）：所有已确认入会成员可主动共享屏幕，仍需先调用 Native API 授权，再由本人确认系统采集。共享操作进入后台后，保留本次后台会话到返回前台；轨道停止或短暂消失不能直接触发普通后台退会。麦克风/摄像头仍在后台暂停，其他授权规则不变。见 docs/mobile-screen-sharing-2026-12-01.md。
+
 ## App UI 主题
 
 用户已指定 App 与 Web 共用主色 #22CCEE。RN 使用 @ant-design/react-native，而非依赖 DOM 的 antd-mobile；按钮、输入、开关、TabBar 优先使用 src/ui/controls.tsx，主题集中在 apps/mobile/src/theme.ts。以 apps/web/app/layout.tsx 的 token 为视觉参考，禁止直接从 Native 导入 Web layout。控件封装只处理样式与无障碍属性，业务仍在 Hook / 控制器；不得把连接所有者下移进 Tab pane。具体映射见 docs/mobile-ui.md。
@@ -53,3 +55,5 @@ Web Phone 与 Native 复用 packages/ui/src/meeting 的单份布局、控制栏�
 2026-10-11 发现更新：取消 Native env 白名单，打开列表/返回前台/浏览停留时刷新；卸载取消请求和计时器，刷新不得创建正式成员或开启媒体。Web 私密 Room 发布者对 native_ 服务端身份拒绝全部轨道订阅，Web 对 Web 保留原规则。见 docs/native-space-discovery.md。
 
 2026-10-11 当前交互更新：手动 Space 输入在首页；会议 Tab 纵向 HLS 预览主会场（全部子 Room 排除），首帧后连续有效播放 15 秒或点击按钮才正式加入。预览 Hook 持有唯一 expo-video player，正式 RTC 前卸载媒体；拖动/切 Tab/非 active AppState 立即取消，迟到 lease 要释放。本机 autoJoin 与 previewMuted 生效。新增原生模块必须重建 development build；不能以 Expo JS 导出宣称 HLS 真机通过。
+
+2026-12-03 用户最新调整（取代此前设备邀请门槛）：所有已确认入会的成员均可主动开启麦克风、摄像头和屏幕共享。Native API 仍验证会话、成员和 RTC 绑定，按本人请求授予单一 source；不要求主持人邀请、不自动采集。主持人仍可停止当前设备，成员可主动重新开启。见 docs/mobile-media-access-2026-12-03.md。

@@ -64,7 +64,7 @@ pnpm --filter @vocespace/mobile exec expo config --type public
 | Broadcast Bundle ID | `com.privoce.vocespace.broadcast`，插件生成 |
 | App Group | `group.com.privoce.vocechatclient`，插件参数显式指定 |
 | `expo.ios.buildNumber` | 当前源码为 `2`；每次上传前改为 App Store Connect 尚未使用的更大值 |
-| `expo.android.package` | `com.vocespace.mobile.dev`；首次提交 Play 前确定永久包名 |
+| `expo.android.package` | `com.vocespace`；2026-11-19 按 Play Console 要求修正，必须与控制台应用一致 |
 | `expo.android.versionCode` | 当前未显式配置；本地 Android 构建需按已有发布记录设置递增整数 |
 
 例如商店最新 iOS 构建确实是 2，下一次可设为字符串 `"3"`；先检查商店记录，不能仅依赖本地值。iOS 主 App 和扩展版本必须一致，改完后重新 prebuild。EAS 使用远程构建号，另见第四部分。
@@ -293,6 +293,33 @@ npx eas-cli@latest build --platform android --profile production
 
 ## 五、商店测试轨道提交
 
+### Android 本地上传密钥与 AAB
+
+已在 Play 使用过的应用必须复用原上传密钥；丢失时先通过 Console 申请重置，不能直接换签名。首次上传可在本地生成独立上传密钥，Google 管理的应用签名密钥与此不同。内部测试轨道也需要上传签名 AAB，不使用 debug keystore。
+
+本机 2026-11-19 首次生成的上传密钥位于 `~/Library/VoceSpaceSigning/com.vocespace.mobile.dev/`：`upload-keystore.jks`、`signing.properties`（含密码与 alias）和 `upload-certificate.pem`（公开证书）。目录权限为 700，文件为 600；请将整套凭据另做受控加密备份，不提交 Git、不放入构建产物或云构建输入。其他机器需通过安全渠道获取原密钥，不要重新生成替代。
+
+Play Console 随后明确要求包名为 `com.vocespace`，已同步 `app.json`。上传密钥继续复用上述目录，目录名是历史命名，不决定应用包名；不要因包名修正而重新生成密钥。
+
+本地改包名后，非 clean prebuild 可能保留 React Native 的旧自动链接缓存。若编译生成的 `ReactNativeApplicationEntryPoint.java` 仍引用旧 `BuildConfig`，先核对 `android/build/generated/autolinking/autolinking.json` 的 `project.android.packageName`；仅将这个过期生成文件移到本次产物目录备份，再运行构建以重新生成，不手改生成 Java 或清空原生源码。
+
+完成公共准备与 Android prebuild 后，显式加载 [上传签名脚本](scripts/android-upload-signing.init.gradle)。脚本只影响当前 Gradle 调用的 Release 签名；不修改被 prebuild 管理的原生工程，未加载时仍使用原测试签名。`signing.properties` 必须提供 `storeFile`（绝对路径）、`storePassword`、`keyAlias`、`keyPassword`，缺项即报错，不回退 debug 签名。禁止使用 `--debug` 或 build scan 输出/上传签名配置。
+
+```bash
+export VOCESPACE_ANDROID_SIGNING_PROPERTIES="$HOME/Library/VoceSpaceSigning/com.vocespace.mobile.dev/signing.properties"
+cd "$MOBILE_REPO/apps/mobile/android"
+set -o pipefail
+./gradlew bundleRelease --no-daemon \
+  -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+  --init-script ../../../scripts/android-upload-signing.init.gradle \
+  2>&1 | tee "$MOBILE_ANDROID_OUT/build.log"
+cp app/build/outputs/bundle/release/app-release.aab "$MOBILE_ANDROID_OUT/VoceSpace-play-release.aab"
+```
+
+使用第三部分已核验的 JDK/SDK 环境与独立输出目录。AAB 使用 JAR 签名，应以 `jarsigner` 校验并核对上传证书；`apksigner` / `zipalign` 用于 APK，不直接用于 AAB。另用官方 bundletool 校验 AAB、导出清单并生成本地测试 APK，检查 APK 对齐、原生 ELF、内置 JS 和 API；这不代表 Play 上传或真机验收已完成。
+
+本次按用户首次上传信息使用 `1.0.0 / versionCode 1`，最终包名以 Play Console 要求的 `com.vocespace` 为准。后续上传前必须核对 Play 已用编号并设置更大的 `expo.android.versionCode`，重新 prebuild；EAS remote 编号独立管理。上传本节生成的 `.aab`，不要上传密钥或密码文件。
+
 ### iOS：TestFlight
 
 本地 IPA 用第二部分步骤 7 的 Transporter 上传；EAS production 构建可指定本次 build ID 提交：
@@ -306,7 +333,7 @@ npx eas-cli@latest submit --platform ios --profile production --id YOUR_IOS_BUIL
 
 ### Android：Google Play Internal testing
 
-1. 在 Play Console 创建或选择对应包名的应用，确认永久 package、Play App Signing 和 upload key。当前 `.dev` 后缀并不自动阻止测试，但首次发布前应确定是否保留；改包名会成为另一个应用。
+1. 在 Play Console 选择 `com.vocespace` 对应的应用，确认 Play App Signing 和 upload key。不要上传历史 `com.vocespace.mobile.dev` 包；控制台要求的包名必须与 AAB 清单一致，改包名会成为另一个应用。
 2. 首次将 production AAB **手动上传**到 Internal testing，完成控制台要求的资料，添加测试人员并发布内部测试版本。测试人员通过加入测试链接从 Play 安装。
 3. 后续如使用 EAS Submit，配置具有相应权限的 Google service account，再提交指定构建：
 

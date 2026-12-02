@@ -40,6 +40,8 @@ Native 会话使用显式 Bearer + JSON，拒绝浏览器 Origin / Sec-Fetch-Sit
 
 Native 邀请发布（2026-10-10）：初始观众令牌不变；通过 `/api/v1/native/media` 接受主持人 60 秒单设备邀请，开放独立的 microphone/camera/screen source，不授予屏幕音频或数据权限。接受时重验邀请人管理权限和 Native 成员/RTC 绑定；关闭设备需在 LiveKit 撤销 source。此授权仍受已确认公共 Room 成员和单 API 写入者约束，协议及未验收范围见 docs/native-meeting-controls.md。
 
+2026-12-01 用户调整：屏幕共享不再要求主持人邀请。已确认成员主动调用 Native media 接口时，校验当前会话、成员与 RTC 绑定后可授予 SCREEN_SHARE；不附带摄像头、麦克风、屏幕音频或数据权限。主持人可停止当前共享，成员可主动重新开启。其余设备沿用原授权规则，详见 docs/mobile-screen-sharing-2026-12-01.md。
+
 2026-10-11 全量发现更新见 docs/native-space-discovery.md：主房间/公开子 Room 的成员、聊天与订阅按已确认 joinId 校验。切换先退出再加入；目录只读，浏览不写业务成员。Native 不再限制 Web 创建和管理私密 Room，确认与会中访问时重验自身目标 Room 为公共。此目录不替代未来主持人公开源授权与预览租约；原生私密轨道隔离需两端更新并通过真实 RTC 验证。
 
 2026-10-11 预览更新（覆盖上文早期单轨方案）：用户指定直接预览 Space 主会场，全部子 Room 均不输出；部署 PREVIEW_ENABLED 显式开启允许访客的业务 Space 预览。services/api/preview 是独立 Egress 模板/出口适配，用户只播放 HLS。短期 lease 与源 capability 分开；每份媒体文件都重验权限。原 Space 写入同步更新子 Room 变化 epoch，旧 HLS 必须失效；清理只访问 vocespace-preview/<job-id>/。任务由单 API 写入和现有 worker 租约对账。详见 docs/native-space-preview.md。
@@ -51,3 +53,5 @@ Native 邀请发布（2026-10-10）：初始观众令牌不变；通过 `/api/v1
 POST native/settings 读取自身快照；PUT 用严格字段补丁，自身偏好与房主策略/RBAC/应用配置分权。持久化使用原 Space 数据与 CAS，并原子重验会话、joined 状态和撤销标记。录制列表/下载/删除单独校验成员和操作权限，文件限定在本 Space 直接 MP4 对象，短期签名链接，不能泄漏存储凭证。Native 凭证继续禁止走 legacy 管理入口。
 
 房主身份不是部署管理员权限。AI 部署密钥、证书、订阅与控制台不得借房主设置接口开放；视频效果、共享音频等 Native 媒体能力需要独立实现和真机验收，不以偏好保存成功代替。匿名所有权与偏好随当前会话过期，未来外部身份集成需明确迁移策略。
+
+2026-12-03 用户最新调整（取代此前设备邀请门槛）：所有已确认入会的成员均可主动开启麦克风、摄像头和屏幕共享。Native API 仍验证会话、成员和 RTC 绑定，按本人请求授予单一 source；不要求主持人邀请、不自动采集。主持人仍可停止当前设备，成员可主动重新开启。见 docs/mobile-media-access-2026-12-03.md。

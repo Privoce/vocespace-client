@@ -122,4 +122,6 @@ apps/web/public/license/
 !/tests/ai-cut-screen.test.ts
 !/tests/ai-provider-errors.test.ts
 !/tests/ai-config-refresh.test.ts
+!/tests/native-media.test.ts
+!/tests/dashboard-log-auth.test.tsx
 !/apps/mobile/tests/startup-media-permissions.test.ts

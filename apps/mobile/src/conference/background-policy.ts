@@ -10,6 +10,7 @@ export function createConferenceBackgroundPolicy(ports: {
 }) {
   let disposed = false;
   let suspended: Media | undefined;
+  let sharingVisit: Media | undefined;
   let leaving = false;
   const leave = () => {
     if (disposed || leaving) return;
@@ -23,15 +24,22 @@ export function createConferenceBackgroundPolicy(ports: {
       if (disposed) return;
       if (!ports.background()) {
         suspended = undefined;
+        sharingVisit = undefined;
         return;
       }
-      if (ports.systemInteraction()) return;
       const media = ports.media();
       const current = media?.getSnapshot();
-      if (media?.isScreenSharing() || current?.screen || current?.busy === 'screen') {
+      // Remember why this background visit started, even while the system picker
+      // owns the screen. A stopped/temporarily unpublished projection is not a
+      // request to leave the meeting. Reset on foreground or a different Room.
+      if (sharingVisit !== media) sharingVisit = undefined;
+      if (media?.isScreenSharing() || current?.screen || current?.busy === 'screen')
+        sharingVisit = media;
+      if (ports.systemInteraction()) return;
+      if (media && sharingVisit === media) {
         if (suspended === media) return;
         suspended = media;
-        void media!.suspendCameraAndMicrophone().catch(() => {
+        void media.suspendCameraAndMicrophone().catch(() => {
           if (!disposed && ports.background() && ports.media() === media) leave();
         });
       } else leave();

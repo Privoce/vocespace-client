@@ -1,6 +1,7 @@
+import { readHostCredential, clearHostCredential } from '@/lib/api/host-credential';
 import { apiFetch } from '@/lib/api/client';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Card, Badge, Space, Button, Table, Tag } from 'antd';
+import { Alert, Input, Card, Badge, Space, Button, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useI18n } from '@/lib/i18n/i18n';
 import { connect_endpoint } from '@/lib/std';
@@ -28,6 +29,7 @@ interface DashboardLogProps {
   title?: string;
   autoRefresh?: boolean;
   refreshInterval?: number;
+  onVerify: (token: string) => Promise<boolean>;
 }
 
 const LOG_COLORS: Record<LogType, string> = {
@@ -50,7 +52,76 @@ const STRATEGY_LABELS: Record<string, string> = {
 
 const getBaseUrl = () => connect_endpoint('/api/space');
 
-export const DashboardLog: React.FC<DashboardLogProps> = ({
+export function DashboardLog({ onVerify, ...props }: DashboardLogProps) {
+  const { t } = useI18n();
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [token, setToken] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const request = useCallback(async (url: string) => {
+    const query = new URL(url, window.location.origin).searchParams;
+    const clearing = query.has('clearHeartbeatLog') || query.has('clearCleanupRecords');
+    const credential = readHostCredential();
+    if (clearing && !credential) {
+      if (mounted.current) setNeedsVerification(true);
+      throw new Error('ADMIN_REQUIRED');
+    }
+    const response = await apiFetch(url, {
+      headers: credential ? { 'x-vocespace-host-token': credential.token } : undefined,
+    });
+    if (!response.ok) {
+      const body = await response.clone().json().catch(() => null);
+      if (response.status === 401 || response.status === 403 && body?.code === 'ADMIN_REQUIRED') {
+        if (credential && readHostCredential()?.token === credential.token) {
+          clearHostCredential();
+          if (clearing && mounted.current) setNeedsVerification(true);
+        }
+      }
+      throw new Error('DASHBOARD_LOG_REQUEST_FAILED');
+    }
+    return response;
+  }, []);
+  return (
+    <>
+      {needsVerification && (
+        <Card title={t('dashboard.log.title')}>
+          <p>{t('dashboard.log.admin_required')}</p>
+          <Space wrap>
+            <Input.Password
+              aria-label={t('dashboard.conf.placeholder')}
+              placeholder={t('dashboard.conf.placeholder')}
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              disabled={verifying}
+            />
+            <Button type="primary" loading={verifying} disabled={!token.trim()}
+              onClick={async () => {
+                setVerifying(true);
+                try {
+                  const ok = await onVerify(token);
+                  if (mounted.current && ok) { setToken(''); setNeedsVerification(false); }
+                } finally {
+                  if (mounted.current) setVerifying(false);
+                }
+              }}>
+              {t('dashboard.conf.verify')}
+            </Button>
+          </Space>
+        </Card>
+      )}
+      <DashboardLogContent {...props} request={request} />
+    </>
+  );
+}
+
+const DashboardLogContent: React.FC<Omit<DashboardLogProps, 'onVerify'> & {
+  request: (url: string) => Promise<Response>;
+}> = ({
+  request,
   logs: externalLogs,
   maxLogs = 200,
   title,
@@ -71,13 +142,15 @@ export const DashboardLog: React.FC<DashboardLogProps> = ({
   const [cleanupPageSize] = useState(10);
   const [cleanupLoading, setCleanupLoading] = useState(false);
 
+  const [logsError, setLogsError] = useState(false);
+  const [cleanupError, setCleanupError] = useState(false);
   const logs = externalLogs ?? internalLogs;
 
   // 从 API 获取日志
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await apiFetch(`${getBaseUrl()}?heartbeatLog=true&limit=${maxLogs}`);
+      const response = await request(`${getBaseUrl()}?heartbeatLog=true&limit=${maxLogs}`);
       if (response.ok) {
         const { logs: fetchedLogs } = await response.json();
         // 转换时间戳为 Date 对象
@@ -87,20 +160,21 @@ export const DashboardLog: React.FC<DashboardLogProps> = ({
         }));
         setInternalLogs(convertedLogs.reverse()); // 反转使最新的在最后
         setLastRefresh(new Date());
+        setLogsError(false);
       }
     } catch (error) {
-      console.error('Failed to fetch heartbeat logs:', error);
+      setLogsError(true);
     } finally {
       setLoading(false);
     }
-  }, [maxLogs]);
+  }, [maxLogs, request]);
 
   // 获取清理记录
   const fetchCleanupRecords = useCallback(
     async (page: number = 1) => {
       try {
         setCleanupLoading(true);
-        const response = await apiFetch(
+        const response = await request(
           `${getBaseUrl()}?cleanupRecords=true&page=${page}&pageSize=${cleanupPageSize}`,
         );
         if (response.ok) {
@@ -112,14 +186,15 @@ export const DashboardLog: React.FC<DashboardLogProps> = ({
           setCleanupRecords(convertedRecords);
           setCleanupTotal(total);
           setCleanupPage(page);
+          setCleanupError(false);
         }
       } catch (error) {
-        console.error('Failed to fetch cleanup records:', error);
+        setCleanupError(true);
       } finally {
         setCleanupLoading(false);
       }
     },
-    [cleanupPageSize],
+    [cleanupPageSize, request],
   );
 
   // 清空日志
@@ -129,25 +204,29 @@ export const DashboardLog: React.FC<DashboardLogProps> = ({
         console.warn('Cannot clear external logs');
         return;
       }
-      const response = await apiFetch(`${getBaseUrl()}?clearHeartbeatLog=true`);
+      const response = await request(`${getBaseUrl()}?clearHeartbeatLog=true`);
+      if ((await response.json()).success !== true) throw new Error('CLEAR_FAILED');
       if (response.ok) {
+        setLogsError(false);
         setInternalLogs([]);
       }
     } catch (error) {
-      console.error('Failed to clear heartbeat logs:', error);
+      setLogsError(true);
     }
   };
 
   // 清空清理记录
   const clearCleanupRecords = async () => {
     try {
-      const response = await apiFetch(`${getBaseUrl()}?clearCleanupRecords=true`);
+      const response = await request(`${getBaseUrl()}?clearCleanupRecords=true`);
+      if ((await response.json()).success !== true) throw new Error('CLEAR_FAILED');
       if (response.ok) {
+        setCleanupError(false);
         setCleanupRecords([]);
         setCleanupTotal(0);
       }
     } catch (error) {
-      console.error('Failed to clear cleanup records:', error);
+      setCleanupError(true);
     }
   };
 
@@ -231,6 +310,9 @@ export const DashboardLog: React.FC<DashboardLogProps> = ({
 
   return (
     <>
+      {(logsError || cleanupError) && (
+        <Alert type="error" showIcon message={t('dashboard.log.request_failed')} />
+      )}
       {/* 清理记录表格 */}
       <Card
         title={t('dashboard.log.cleanup_title')}

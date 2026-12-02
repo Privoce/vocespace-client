@@ -6,7 +6,6 @@ import {
   type NativeMediaInvitation,
 } from '@vocespace/contracts';
 import {
-  canAcceptNativeInvitation,
   StorageUnavailableError,
   type SessionPrincipal,
 } from '@vocespace/server-core';
@@ -92,7 +91,7 @@ export async function enableNativeMedia(
   principal: SessionPrincipal,
   joinId: string,
   device: NativeDevice,
-  invitationId: string,
+  _invitationId: string,
 ) {
   const access = await requireNativeChatMember(principal, joinId);
   return withMediaMember(access.spaceName, access.identity, async () => {
@@ -101,17 +100,8 @@ export async function enableNativeMedia(
     const { client, participant } = await connected(fresh, joinId);
     const granted = allowed(participant);
     if (!granted.includes(device)) {
-      const stored = await readInvitation(fresh, joinId, device, access.spaceName);
-      if (
-        !canAcceptNativeInvitation(
-          stored?.invitation || null,
-          device,
-          invitationId,
-          !!stored?.authorized,
-          Date.now(),
-        )
-      )
-        throw new AccessError(403, 'MEDIA_INVITATION_REQUIRED');
+      // Every confirmed member may enable a source through their own action.
+      // Grant only the requested source; system capture stays on the client.
       granted.push(device);
       await client.updateParticipant(access.spaceName, access.identity, {
         permission: {

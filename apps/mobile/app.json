@@ -3,17 +3,18 @@
     "name": "VoceSpace",
     "slug": "vocespace-mobile",
     "scheme": "vocespace",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "./assets/icons/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.privoce.vocespace",
       "appleTeamId": "355Y8J4TGX",
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "android": {
-      "package": "com.vocespace.mobile.dev",
+      "package": "com.vocespace",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/adaptive-foreground.png",
         "monochromeImage": "./assets/icons/adaptive-monochrome.png",

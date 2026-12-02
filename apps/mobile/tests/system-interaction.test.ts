@@ -86,7 +86,7 @@ it('exits if a cancelled/failed picker finishes and the app really stays in back
   await vi.advanceTimersByTimeAsync(1500);
   expect(f.leave).toHaveBeenCalledOnce();
 });
-it('keeps a started broadcast and suspends other media once, then exits when broadcasting stops', async () => {
+it('keeps the same meeting when a background projection stops, until the user returns', async () => {
   const f = fixture();
   await f.guard.run(async () => {
     f.background(true);
@@ -98,7 +98,49 @@ it('keeps a started broadcast and suspends other media once, then exits when bro
   expect(f.leave).not.toHaveBeenCalled();
   f.state.screen = false;
   f.policy.check();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(f.leave).not.toHaveBeenCalled();
+  f.background(false);
+  expect(f.leave).not.toHaveBeenCalled();
+  // With no screen sharing, a subsequent ordinary background visit exits.
+  f.background(true);
   expect(f.leave).toHaveBeenCalledOnce();
+});
+it('remembers an app-sharing picker even if capture fails before its settling timer expires', async () => {
+  const f = fixture();
+  f.state.busy = 'screen';
+  await f.guard.run(async () => {
+    f.background(true);
+    f.state.busy = undefined;
+    f.policy.check();
+  });
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(f.suspend).toHaveBeenCalledOnce();
+  expect(f.leave).not.toHaveBeenCalled();
+  f.background(false);
+  expect(f.leave).not.toHaveBeenCalled();
+  f.background(true);
+  expect(f.leave).toHaveBeenCalledOnce();
+});
+it('does not carry screen-sharing background protection into another meeting', () => {
+  const first = {
+    isScreenSharing: () => true,
+    getSnapshot: () => ({ screen: true }),
+    suspendCameraAndMicrophone: vi.fn().mockResolvedValue(undefined),
+  };
+  const next = { ...first, isScreenSharing: () => false, getSnapshot: () => ({ screen: false }) };
+  let media = first;
+  const leave = vi.fn().mockResolvedValue(undefined);
+  const policy = createConferenceBackgroundPolicy({
+    background: () => true,
+    systemInteraction: () => false,
+    media: () => media as any,
+    leave,
+  });
+  policy.check();
+  media = next;
+  policy.check();
+  expect(leave).toHaveBeenCalledOnce();
 });
 it('does not release overlapping dialogs early or run a disposed meeting policy', async () => {
   const f = fixture();

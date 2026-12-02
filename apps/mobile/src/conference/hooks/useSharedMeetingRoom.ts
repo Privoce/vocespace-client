@@ -70,9 +70,6 @@ export function useSharedMeetingRoom(
         };
       })
     : tiles.filter((tile) => !tile.screen);
-  const canUse = (device: 'microphone' | 'camera' | 'screen') =>
-    model.media.sources.includes(device) ||
-    model.invitations.some((item) => item.device === device);
   const open = (
     panel: 'stage' | 'chat' | 'participants' | 'more' | 'settings' | 'channel' | 'apps' | 'share',
   ) => {
@@ -82,12 +79,12 @@ export function useSharedMeetingRoom(
   const actions: MeetingAction[] = (['microphone', 'camera', 'screen'] as const).map((device) => ({
     id: device,
     icon: device,
-    label: `${model.media[device] ? '关闭' : '开启'}${device === 'microphone' ? '麦克风' : device === 'camera' ? '摄像头' : '屏幕共享'}${canUse(device) ? '' : '（需要主持人邀请）'}`,
+    label: `${model.media[device] ? '关闭' : '开启'}${device === 'microphone' ? '麦克风' : device === 'camera' ? '摄像头' : '屏幕共享'}`,
     active: model.media[device],
     muted: !model.media[device],
     loading: model.media.busy === device,
     // A failed/stale status fetch must not permanently disable every control.
-    // The server revalidates the source/invitation before any capture is started.
+    // The server revalidates membership and the requested source before any capture is started.
     disabled: !connected || !!model.media.busy,
     onPress: () => {
       void model.toggle(device);

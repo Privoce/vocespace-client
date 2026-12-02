@@ -1,0 +1,35 @@
+def propertiesPath = System.getenv('VOCESPACE_ANDROID_SIGNING_PROPERTIES')
+if (!propertiesPath) {
+    throw new GradleException('Set VOCESPACE_ANDROID_SIGNING_PROPERTIES to an external signing.properties file.')
+}
+def propertiesFile = new File(propertiesPath)
+if (!propertiesFile.isAbsolute() || !propertiesFile.isFile()) {
+    throw new GradleException('Signing properties must be an existing absolute file path.')
+}
+def credentials = new Properties()
+propertiesFile.withInputStream { credentials.load(it) }
+['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { key ->
+    if (!credentials.getProperty(key)?.trim()) {
+        throw new GradleException("Missing Android signing property: ${key}")
+    }
+}
+def keystore = new File(credentials.getProperty('storeFile'))
+if (!keystore.isAbsolute() || !keystore.isFile()) {
+    throw new GradleException('Signing storeFile must be an existing absolute keystore path.')
+}
+if (credentials.getProperty('keyAlias') == 'androiddebugkey') {
+    throw new GradleException('The Android debug key cannot be used as the upload key.')
+}
+
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def upload = android.signingConfigs.maybeCreate('vocespaceUpload')
+            upload.storeFile = keystore
+            upload.storePassword = credentials.getProperty('storePassword')
+            upload.keyAlias = credentials.getProperty('keyAlias')
+            upload.keyPassword = credentials.getProperty('keyPassword')
+            android.buildTypes.getByName('release').signingConfig = upload
+        }
+    }
+}

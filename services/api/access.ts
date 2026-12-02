@@ -48,6 +48,10 @@ export async function authorizeRequest(request: ApiRequest, path: string) {
   const onlyQuery = (...keys: string[]) => [...q.keys()].every((key) => keys.includes(key));
   const publicRead = path === '/api/hello' || path === '/api/webhook/status' ||
     path === '/api/space' && method === 'GET' && q.get('dashboard') === 'true' && onlyQuery('dashboard') ||
+    path === '/api/space' && method === 'GET' && (
+      q.get('heartbeatLog') === 'true' && onlyQuery('heartbeatLog', 'limit') ||
+      q.get('cleanupRecords') === 'true' && onlyQuery('cleanupRecords', 'page', 'pageSize')
+    ) ||
     path === '/api/connection-details' && method === 'GET' ||
     path === '/api/conf' && (method === 'GET' || q.has('check') && onlyQuery('check') || q.has('setup') && onlyQuery('setup')) ||
     path === '/api/space' && (method === 'GET' && q.has('pre') && onlyQuery('pre','spaceName') || method === 'POST' && q.has('nameCheck') && onlyQuery('nameCheck')) ||
