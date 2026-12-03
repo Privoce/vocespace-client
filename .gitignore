@@ -124,4 +124,5 @@ apps/web/public/license/
 !/tests/ai-config-refresh.test.ts
 !/tests/native-media.test.ts
 !/tests/dashboard-log-auth.test.tsx
+!/scripts/tests/dashboard-public.test.ts
 !/apps/mobile/tests/startup-media-permissions.test.ts

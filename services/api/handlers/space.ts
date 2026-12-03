@@ -95,7 +95,8 @@ export async function GET(request: ApiRequest) {
   const isClearCleanupRecords = request.nextUrl.searchParams.get('clearCleanupRecords') === 'true';
   // 获取心跳日志 --------------------------------------------------------------------------
   if (isHeartbeatLog) {
-    const limit = parsePageLimit(request.nextUrl.searchParams.get('limit'));
+    // Dashboard requests the full retained heartbeat window (200 entries).
+    const limit = parsePageLimit(request.nextUrl.searchParams.get('limit'), 200);
     const logs = await SpaceManager.getHeartbeatLogs(limit);
     return ApiResponse.json({ logs }, { status: 200 });
   }
