@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.privoce.vocespace",
       "appleTeamId": "355Y8J4TGX",
-      "buildNumber": "3"
+      "buildNumber": "4"
     },
     "android": {
       "package": "com.vocespace",
@@ -26,6 +26,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withSceneLifecycle.cjs",
       "expo-dev-client",
       "expo-secure-store",
       [

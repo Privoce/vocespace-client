@@ -2,6 +2,24 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (4) TestFlight 封闭测试包（2026-12-04）
+
+- [x] 基于 `ebb6f8e` 及未提交的 iOS 构建号和清单修改，重新归档并导出 [TestFlight IPA](build/mobile-20261204-024509/ios/export/VoceSpace.ipa)。[归档、校验日志与 SHA256SUMS](build/mobile-20261204-024509/ios/)。
+- [x] Mobile/UI 类型、架构边界及 251 项测试通过。已从 IPA 核验主应用和广播扩展均为 1.0.1 (4)，Apple Distribution 签名、Store 描述文件、App Group、ReplayKit 及内置 API `https://vocespace.com` 通过。
+- [ ] 未上传、分发或执行真机验收。
+
+## iOS 1.0.1 TestFlight 重新打包（2026-12-03）
+
+- [x] 基于 `ebb6f8e`（构建前仅本清单有未提交修改），按要求保留构建号 3，重新归档并导出 [TestFlight IPA](build/mobile-20261203-232906/ios/export/VoceSpace.ipa)。[本次归档、日志与 SHA256SUMS](build/mobile-20261203-232906/ios/)。
+- [x] Mobile/UI 类型、架构边界和 251 项测试通过；成品已核验 Apple Distribution 签名、主应用与广播扩展的 Store 描述文件、版本、App Group、ReplayKit、内置 JS 与 API `https://vocespace.com`。
+- [ ] 未上传、分发或真机验收。若此前已上传 1.0.1 (3)，再次上传需递增构建号并重打。
+
+## Android 1.0.1 Google Play 封闭测试包（2026-12-03）
+
+- [x] 基于 `f65564c` 及未提交修改，以原 Play 上传密钥构建 [VoceSpace-1.0.1-3.aab](build/mobile-20261203-201310/android/VoceSpace-1.0.1-3.aab)。成品清单为 `com.vocespace`、1.0.1、versionCode 3、target SDK 36。
+- [x] Mobile/UI 类型、边界和 251 项测试通过。AAB 上传签名、bundletool、内置 JS/API（`https://vocespace.com`）、派生 APK 的 16 KB ZIP 对齐及 20 个 ARM64 库 ELF 对齐均已核验。[日志与 SHA256SUMS](build/mobile-20261203-201310/android/)。
+- [ ] 未上传 Play、未分发，未在真机或 16 KB 设备上运行。
+
 ## Android 1.0.1 Google Play 封闭测试包（2026-12-02）
 
 - [x] 基于 `8f6829c` 和未提交修改，以原上传密钥构建 [VoceSpace-1.0.1-2.aab](build/mobile-20261202-015758/android/VoceSpace-1.0.1-2.aab)。最终清单：`com.vocespace`、1.0.1、versionCode 2、target SDK 36。
@@ -965,3 +983,10 @@
 - [x] 修复实际 GET 处理函数将 Dashboard 默认 200 条请求按普通分页 100 上限拒绝的问题；心跳允许 1–200，其他分页上限不变。
 - [x] 补齐真实鉴权 + GET 处理函数回归，模拟存储；全量 62 文件 / 251 项测试、全项目/API 类型、边界、API 构建、部署初始化及差异检查通过。
 - [ ] 新 API 制品尚未部署，线上更新前可临时使用 limit=100。
+
+## iOS TestFlight 启动崩溃（2026-12-04）
+
+- [x] 从 1.0.1 (4) 的 iOS 27.2.1 崩溃栈定位到缺少 UIScene 生命周期；新增 CNG 插件，把窗口和 React 启动交给单 Scene，并转发 Expo 生命周期与链接事件。
+- [x] IPA 校验新增 Scene 配置检查；插件 3 项回归、3 个隔离 IPA 元数据样例、Mobile 类型检查和依赖边界通过。见 [修复说明](docs/ios-testflight-scene-crash-2026-12-04.md)。
+- [x] 重复 prebuild 和 iOS 27.2 模拟器 Release 原生编译通过；冷启动进入登录页及麦克风权限弹窗，切到系统设置再返回后进程保持。
+- [ ] 新 TestFlight 构建需使用大于 4 的构建号；本次未签名导出或上传，iPhone 真机启动、后台返回、链接和屏幕广播待回归。

@@ -1,4 +1,4 @@
-"""Check the final IPA's ReplayKit metadata before uploading to App Store Connect."""
+"""Check the final IPA's scene lifecycle and ReplayKit metadata before uploading."""
 
 import plistlib
 import sys
@@ -20,6 +20,15 @@ def check(ipa_path):
         require(len(main_paths) == 1, 'Expected one main App Info.plist')
         main_path = main_paths[0]
         app = plistlib.loads(ipa.read(main_path))
+        scenes = app.get('UIApplicationSceneManifest', {}).get('UISceneConfigurations', {})
+        require(
+            any(
+                item.get('UISceneDelegateClassName', '').endswith('.VoceSpaceSceneDelegate')
+                and '$(' not in item['UISceneDelegateClassName']
+                for item in scenes.get('UIWindowSceneSessionRoleApplication', [])
+            ),
+            'Missing resolved VoceSpaceSceneDelegate configuration; iOS 27 cannot launch this app',
+        )
         extension_path = main_path.removesuffix('Info.plist') + (
             'PlugIns/VoceSpaceBroadcast.appex/Info.plist'
         )
@@ -55,7 +64,7 @@ def check(ipa_path):
         for key in ('CFBundleVersion', 'CFBundleShortVersionString'):
             require(app[key] == extension[key], f'Main App / extension {key} mismatch')
         print(
-            f"PASS: ReplayKit IPA metadata for {app['CFBundleIdentifier']} "
+            f"PASS: Scene lifecycle / ReplayKit IPA metadata for {app['CFBundleIdentifier']} "
             f"{app['CFBundleShortVersionString']} ({app['CFBundleVersion']})"
         )
 

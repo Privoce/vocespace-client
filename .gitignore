@@ -125,4 +125,5 @@ apps/web/public/license/
 !/tests/native-media.test.ts
 !/tests/dashboard-log-auth.test.tsx
 !/scripts/tests/dashboard-public.test.ts
+!/scripts/tests/ios-scene-plugin.test.cjs
 !/apps/mobile/tests/startup-media-permissions.test.ts

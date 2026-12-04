@@ -156,7 +156,7 @@ codesign --verify --deep --strict "$MOBILE_IOS_OUT/inspect/Payload/VoceSpace.app
 shasum -a 256 "$MOBILE_IOS_OUT/export/VoceSpace.ipa" > "$MOBILE_IOS_OUT/SHA256SUMS"
 ```
 
-广播检查必须通过：曾出现 Apple 90362 错误，原因是 `RPBroadcastProcessMode` 层级错误；当前插件已修复。还需检查主 App 和扩展的描述文件、Bundle ID / App Group、版本一致及内置 API 地址。脚本与代码签名校验不能替代 Apple 上传校验或真机屏幕共享测试。
+Scene / 广播检查必须通过：脚本要求主 App 包含已展开模块名的 `VoceSpaceSceneDelegate` 配置，避免 iOS 27 启动时因缺少 Scene 生命周期而崩溃；曾出现的 Apple 90362 错误则由广播插件修正 `RPBroadcastProcessMode` 层级。更新原生插件后必须重新 prebuild 和编译，不能仅更新 JS。还需检查主 App 和扩展的描述文件、Bundle ID / App Group、版本一致及内置 API 地址。脚本与代码签名校验不能替代 Apple 上传校验或真机启动、屏幕共享测试。参见 [TestFlight 启动修复](docs/ios-testflight-scene-crash-2026-12-04.md)。
 
 ### 步骤 7：安装或分发 iOS 包
 
