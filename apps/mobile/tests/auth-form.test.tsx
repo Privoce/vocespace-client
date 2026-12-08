@@ -151,3 +151,35 @@ it('requires explicit consent for login, registration and registration email, bu
   });
   expect(account.forgot).toHaveBeenCalledOnce();
 });
+
+it('uses one registration action: confirms consent, checks it, sends code, then registers', async () => {
+  const account = model();
+  const confirm = vi.fn().mockResolvedValue(true);
+  const hook = renderHook(() => useAuthForm(account, confirm));
+  act(() => { hook.result.current.setEmail('person@example.test'); hook.result.current.setPassword('password'); });
+  await act(async () => { await hook.result.current.submit(); });
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(hook.result.current.accepted).toBe(true);
+  expect(account.sendRegistrationCode).toHaveBeenCalledOnce();
+  expect(account.authenticate).not.toHaveBeenCalled();
+  act(() => { hook.result.current.setCode('123456'); });
+  await act(async () => { await hook.result.current.submit(); });
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(account.authenticate).toHaveBeenCalledWith('person@example.test', 'password', true, '123456');
+});
+it('cancelled consent does not check the agreement or send mail; duplicate taps share one dialog', async () => {
+  const account = model();
+  let finish!: (agree: boolean) => void;
+  const confirm = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+  const hook = renderHook(() => useAuthForm(account, confirm));
+  act(() => { hook.result.current.setEmail('person@example.test'); hook.result.current.setPassword('password'); });
+  await act(async () => {
+    const first = hook.result.current.submit();
+    await hook.result.current.submit();
+    finish(false);
+    await first;
+  });
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(hook.result.current.accepted).toBe(false);
+  expect(account.sendRegistrationCode).not.toHaveBeenCalled();
+});

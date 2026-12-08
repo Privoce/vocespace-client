@@ -1,7 +1,7 @@
 import { analytics } from '../../analytics';
 import { useI18n } from '../../i18n';
 import { useEffect, useState } from 'react';
-import { BackHandler, Clipboard } from 'react-native';
+import { Alert, BackHandler, Clipboard } from 'react-native';
 import Toast from '@ant-design/react-native/lib/toast';
 import { mediaFailure } from '../mediaFailure';
 import { isTrackReference } from '@livekit/react-native';
@@ -81,12 +81,17 @@ export function useSharedMeetingRoom(
     icon: device,
     label: `${model.media[device] ? '关闭' : '开启'}${device === 'microphone' ? '麦克风' : device === 'camera' ? '摄像头' : '屏幕共享'}`,
     active: model.media[device],
+    restricted: !conference.signedIn && device !== 'microphone',
     muted: !model.media[device],
     loading: model.media.busy === device,
     // A failed/stale status fetch must not permanently disable every control.
     // The server revalidates membership and the requested source before any capture is started.
     disabled: !connected || !!model.media.busy,
     onPress: () => {
+      if (!conference.signedIn && device !== 'microphone' && !model.media[device]) {
+        Alert.alert(t('common.alert'), t('native_settings.media_login_required'));
+        return;
+      }
       void model.toggle(device);
     },
   }));

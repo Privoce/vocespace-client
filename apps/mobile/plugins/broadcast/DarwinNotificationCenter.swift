@@ -9,6 +9,7 @@
 import Foundation
 
 enum DarwinNotification: String {
+    case broadcastFrame = "VoceSpace_BroadcastFrame"
     case broadcastStarted = "iOS_BroadcastStarted"
     case broadcastStopped = "iOS_BroadcastStopped"
 }

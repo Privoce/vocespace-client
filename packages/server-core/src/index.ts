@@ -12,3 +12,4 @@ export * from './creation-whitelist';
 export * from './account';
 
 export * from './moderation';
+export * from './space-heartbeat';

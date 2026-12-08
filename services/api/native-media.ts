@@ -11,6 +11,6 @@ export async function nativeMediaEndpoint(request: ApiRequest) {
     return ApiResponse.json(await nativeMediaStatus(principal, parseJoinId(body)));
   const input = parseNativeMediaRequest(body);
   return ApiResponse.json(
-    await enableNativeMedia(token, principal, input.joinId, input.device, input.invitationId),
+    await enableNativeMedia(token, principal, input.joinId, input.device, input.invitationId, request.headers.get('x-vocespace-account-token') || undefined),
   );
 }

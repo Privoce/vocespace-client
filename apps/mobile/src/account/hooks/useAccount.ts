@@ -222,6 +222,11 @@ export function useAccount() {
       avatar: user?.avatar,
       ...preferences,
     },
+    mediaAccessToken: async () => {
+      await restoring.current;
+      await latestValidated.current();
+      return session.current!.accessToken;
+    },
     listSpaces: async () => {
       await restoring.current;
       await latestValidated.current();

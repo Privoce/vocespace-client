@@ -1,4 +1,3 @@
-import { useStartupMediaPermissions } from './src/permissions/useStartupMediaPermissions';
 import { mobileConfig } from './src/config';
 import { useEffect } from 'react';
 import { analyticsLanguage } from '@vocespace/contracts';
@@ -40,7 +39,7 @@ export function MobileShell() {
   }, [locale, account.ready, account.signedIn]);
   const settings = useLocalSettings();
   // Keep the connection owner above Ant Design's selected Tab pane.
-  const conference = useConference();
+  const conference = useConference(account);
   useAnalyticsPage(!account.ready ? undefined : account.screen
     ? account.screen === 'reset' ? 'reset_password' : account.screen === 'forgot' ? 'forgot_password' : account.screen
     : conference.state.phase === 'joined' ? 'conference' : tab === 'meetings' ? undefined : tab,
@@ -157,7 +156,6 @@ export function MobileShell() {
   );
 }
 export default function App() {
-  useStartupMediaPermissions();
   const [fontsLoaded, fontError] = useFonts({
     antoutline: require('@ant-design/icons-react-native/fonts/antoutline.ttf'),
     antfill: require('@ant-design/icons-react-native/fonts/antfill.ttf'),

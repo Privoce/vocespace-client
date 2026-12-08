@@ -250,7 +250,7 @@ export async function nativeConferenceEndpoint(request: ApiRequest) {
     await client.updateParticipant(entry.spaceName, entry.identity, {
       permission: {
         canPublish: true,
-        canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE],
+        canPublishSources: [TrackSource.MICROPHONE],
         canSubscribe: true,
         canPublishData: false,
         canUpdateMetadata: false,

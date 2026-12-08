@@ -29,6 +29,10 @@ export function createMediaController(ports: Ports) {
     screen: false,
   };
   let closed = false;
+  let background = false;
+  let resumeCamera = false;
+  let cameraRequest = false;
+  let backgroundWork = Promise.resolve();
   let generation = 0;
   let flight: Promise<void> | undefined;
   let refreshId = 0;
@@ -64,12 +68,19 @@ export function createMediaController(ports: Ports) {
   }
   function setEnabled(device: NativeDevice, enabling: boolean) {
     if (closed || flight) return flight;
+    if (device === 'camera') {
+      if (background && enabling) return Promise.resolve();
+      resumeCamera = false;
+      cameraRequest = enabling;
+    }
     const version = generation;
     if (ports.enabled(device) === enabling) return Promise.resolve();
     const operation = ports.analytics?.begin('media_change', { media_type: device, action: enabling ? 'enable' : 'disable', source: 'meeting' });
     update({ busy: device, error: undefined });
+    const pendingBackground = backgroundWork;
     flight = (async () => {
       try {
+        await pendingBackground;
         if (enabling) {
           const invitation = state.invitations.find(
             (item) => item.device === device && item.expiresAt > Date.now(),
@@ -79,7 +90,7 @@ export function createMediaController(ports: Ports) {
           ++refreshId;
           update(status);
         }
-        if (closed || version !== generation) return;
+        if (closed || version !== generation || (device === 'camera' && enabling && background)) return;
         await ports.capture(device, enabling);
         // Native permission requests cannot be aborted. Stop any track produced after exit/revoke.
         if (closed || version !== generation) { await ports.capture(device, false); operation?.end('cancelled'); }
@@ -89,6 +100,7 @@ export function createMediaController(ports: Ports) {
         operation?.fail(error);
         if (!closed && version === generation) update({ error });
       } finally {
+        if (device === 'camera' && enabling && !ports.enabled('camera')) resumeCamera = false;
         operation?.end('cancelled');
         sync();
       }
@@ -110,11 +122,12 @@ export function createMediaController(ports: Ports) {
     sync,
     refresh,
     protected: () =>
-      !!flight || ports.enabled('microphone') || ports.enabled('camera') || ports.enabled('screen'),
+      !!flight || resumeCamera || ports.enabled('microphone') || ports.enabled('camera') || ports.enabled('screen'),
     toggle: (device: NativeDevice) => setEnabled(device, !ports.enabled(device)),
     accept: (device: NativeDevice) => setEnabled(device, true),
     async revoke(device: NativeDevice) {
       generation++;
+      if (device === 'camera') resumeCamera = false;
       ++refreshId;
       update({
         sources: state.sources.filter((d) => d !== device),
@@ -129,10 +142,24 @@ export function createMediaController(ports: Ports) {
         if (!closed) update({ error });
       }
     },
-    async suspendCameraAndMicrophone() {
-      await flight;
-      await Promise.all([ports.capture('microphone', false), ports.capture('camera', false)]);
-      sync();
+    setBackground(value: boolean) {
+      if (background === value || closed) return backgroundWork;
+      background = value;
+      if (value) resumeCamera = state.busy === 'camera' ? cameraRequest : ports.enabled('camera');
+      const pendingCamera = state.busy === 'camera' ? flight : undefined;
+      const version = generation;
+      backgroundWork = backgroundWork.catch(() => {}).then(async () => {
+        await pendingCamera;
+        if (closed) return;
+        if (background) await ports.capture('camera', false);
+        else if (resumeCamera && version === generation) {
+          resumeCamera = false;
+          await ports.capture('camera', true);
+          if (closed || background || version !== generation) await ports.capture('camera', false);
+        }
+        sync();
+      }).catch((error) => { if (!closed) update({ error }); });
+      return backgroundWork;
     },
     async stop() {
       closed = true;
@@ -143,6 +170,7 @@ export function createMediaController(ports: Ports) {
       await disableAll().catch(() => {});
       // Wait for an in-flight system permission dialog before releasing the RTC owner.
       await flight;
+      await backgroundWork;
       await disableAll();
     },
   };

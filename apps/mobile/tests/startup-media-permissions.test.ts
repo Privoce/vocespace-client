@@ -1,36 +1,18 @@
 import { expect, it, vi } from 'vitest';
-import { createStartupMediaPermissions } from '../src/permissions/startup-media';
-
-it('skips permissions that are already granted', async () => {
-  const permissions = { query: vi.fn().mockResolvedValue('granted'), request: vi.fn() };
-  await createStartupMediaPermissions(permissions)();
-  expect(permissions.query).toHaveBeenCalledTimes(2);
-  expect(permissions.request).not.toHaveBeenCalled();
+import { requestMediaPermission } from '../src/permissions/media-permission';
+it.each(['microphone', 'camera'] as const)('requests only the selected %s permission', async (name) => {
+  const ports = { query: vi.fn().mockResolvedValue('prompt'), request: vi.fn().mockResolvedValue('granted') };
+  await requestMediaPermission(ports, name);
+  expect(ports.query).toHaveBeenCalledExactlyOnceWith({ name });
+  expect(ports.request).toHaveBeenCalledExactlyOnceWith({ name });
 });
-
-it('requests missing permissions sequentially and only once across repeated startup calls', async () => {
-  let resolve!: (value: boolean) => void;
-  const permissions = {
-    query: vi.fn().mockResolvedValue('prompt'),
-    request: vi.fn().mockImplementationOnce(() => new Promise(r => { resolve = r; })).mockResolvedValue(true),
-  };
-  const start = createStartupMediaPermissions(permissions);
-  const first = start();
-  const second = start();
-  await Promise.resolve();
-  expect(permissions.request).toHaveBeenCalledExactlyOnceWith({ name: 'microphone' });
-  resolve(false);
-  await Promise.all([first, second]);
-  expect(permissions.request).toHaveBeenNthCalledWith(2, { name: 'camera' });
-  await start();
-  expect(permissions.request).toHaveBeenCalledTimes(2);
+it('does not prompt again after permission was granted', async () => {
+  const ports = { query: vi.fn().mockResolvedValue('granted'), request: vi.fn() };
+  await requestMediaPermission(ports, 'microphone');
+  expect(ports.request).not.toHaveBeenCalled();
 });
-
-it('still requests the camera when the microphone permission check fails', async () => {
-  const permissions = {
-    query: vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue('prompt'),
-    request: vi.fn().mockResolvedValue(false),
-  };
-  await createStartupMediaPermissions(permissions)();
-  expect(permissions.request).toHaveBeenCalledExactlyOnceWith({ name: 'camera' });
+it('reports denial without requesting an unrelated permission', async () => {
+  const ports = { query: vi.fn().mockResolvedValue('denied'), request: vi.fn().mockResolvedValue('denied') };
+  await expect(requestMediaPermission(ports, 'microphone')).rejects.toMatchObject({ name: 'NotAllowedError' });
+  expect(ports.request).toHaveBeenCalledExactlyOnceWith({ name: 'microphone' });
 });

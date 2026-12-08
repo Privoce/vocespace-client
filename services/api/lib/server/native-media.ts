@@ -1,3 +1,5 @@
+import { accountConfig, createSupabaseAccountProvider } from '../../account/supabase';
+import { AccountError } from '@vocespace/server-core';
 import { randomUUID } from 'node:crypto';
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import {
@@ -92,15 +94,27 @@ export async function enableNativeMedia(
   joinId: string,
   device: NativeDevice,
   _invitationId: string,
+  accountToken?: string,
 ) {
   const access = await requireNativeChatMember(principal, joinId);
   return withMediaMember(access.spaceName, access.identity, async () => {
     const fresh = await sessions.read(token);
     if (!fresh) throw new AccessError(401, 'SESSION_REQUIRED');
     const { client, participant } = await connected(fresh, joinId);
+    if (device !== 'microphone') {
+      if (!accountToken || accountToken.length > 16384 || /\s/.test(accountToken))
+        throw new AccessError(403, 'MEDIA_LOGIN_REQUIRED');
+      try {
+        await createSupabaseAccountProvider(accountConfig()).user(accountToken);
+      } catch (error) {
+        if (error instanceof AccountError && (error.status === 401 || error.status === 403))
+          throw new AccessError(403, 'MEDIA_LOGIN_REQUIRED');
+        throw new AccessError(503, 'MEDIA_ACCOUNT_UNAVAILABLE');
+      }
+    }
     const granted = allowed(participant);
     if (!granted.includes(device)) {
-      // Every confirmed member may enable a source through their own action.
+      // Every confirmed member may use voice; video publishing also requires a verified account.
       // Grant only the requested source; system capture stays on the client.
       granted.push(device);
       await client.updateParticipant(access.spaceName, access.identity, {

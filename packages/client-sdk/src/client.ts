@@ -54,9 +54,9 @@ export function createClient(options: ClientOptions) {
     }
     return parse(body);
   }
-  function nativeRequest(path: string, method: string, body: unknown, signal?: AbortSignal) {
+  function nativeRequest(path: string, method: string, body: unknown, signal?: AbortSignal, extraHeaders: Record<string, string> = {}) {
     return request(path, {}, { method, body: JSON.stringify(body), signal,
-      credentials: 'omit', headers: { 'Content-Type': 'application/json' } });
+      credentials: 'omit', headers: { 'Content-Type': 'application/json', ...extraHeaders } });
   }
 
   const connections = {
@@ -160,8 +160,8 @@ export function createClient(options: ClientOptions) {
       async mediaStatus(joinId: string, signal?: AbortSignal) {
         return json(await nativeRequest('api/v1/native/media', 'POST', { joinId }, signal), parseNativeMediaStatus);
       },
-      async enableMedia(joinId: string, device: NativeDevice, invitationId: string, signal?: AbortSignal) {
-        return json(await nativeRequest('api/v1/native/media', 'PUT', { joinId, device, invitationId }, signal), parseNativeMediaStatus);
+      async enableMedia(joinId: string, device: NativeDevice, invitationId: string, signal?: AbortSignal, accountToken?: string) {
+        return json(await nativeRequest('api/v1/native/media', 'PUT', { joinId, device, invitationId }, signal, accountToken ? { 'X-Vocespace-Account-Token': accountToken } : {}), parseNativeMediaStatus);
       },
       async chatHistory(joinId: string, signal?: AbortSignal) {
         return json(await nativeRequest('api/v1/native/chat/history', 'POST', { joinId }, signal), parseConferenceHistory);

@@ -65,6 +65,8 @@ export default {
     manage_permissions: 'Manage guest permissions',
   },
   legal: {
+    consent_title: 'Terms and Privacy',
+    consent_message: 'Do you agree to the Terms of Service and Privacy Policy and wish to continue?',
     privacy: 'Privacy Policy',
     terms: 'Terms of Service',
     accept_prefix: 'I have read and agree to the',
@@ -221,7 +223,7 @@ export default {
   native_prejoin: {
     device_error:
       'Cannot open the device. Check system permissions; use a real iPhone to test the camera.',
-    local_only: 'Devices are previewed locally. All participants can turn on their devices after joining.',
+    local_only: 'Devices are previewed locally. Everyone can use voice after joining; camera and screen sharing require sign-in.',
     blur_unavailable: 'Video blur is not available in the app yet.',
     joining: 'Joining the meeting…',
   },
@@ -299,6 +301,8 @@ export default {
     browse: 'Swipe to browse Spaces',
   },
   native_settings: {
+    background_audio: 'Meeting in progress. Voice stays connected in the background.',
+    media_login_required: 'Sign in to use your camera or share your screen. Guests can use voice and watch other participants’ video and screen shares.',
     owner_leave_confirm:
       'You are the meeting host. Leave the meeting and stop publishing your media?',
     video_preferences_hint:
@@ -324,7 +328,7 @@ export default {
     unavailable: 'This feature is not available in the current App session. Use the Web settings.',
     unknown: 'Not loaded',
     guest: 'Guest',
-    media_hint: 'All participants can turn on their microphone, camera and screen sharing. System permission and capture require your action.',
+    media_hint: 'All participants can turn on their microphone; camera and screen sharing require sign-in. You confirm system capture yourself.',
     media_server_outdated: 'The meeting service still requires a host invitation. Ask the deployment administrator to update the API service, then retry.',
     storage_error: 'Could not save the language. Select it again to retry.',
     preview: 'Preview',
@@ -1694,6 +1698,7 @@ export default {
     },
     log: {
       admin_required: 'Viewing records does not require an administrator token. Verify as administrator to clear records, then click Clear again.',
+      stale: 'No new heartbeat logs for over 15 minutes. Refreshing this page does not run cleanup; check the API worker. Last log:',
       request_failed: 'Could not load or clear logs or cleanup records. Check the service connection and retry.',
       title: 'Heartbeat Logs',
       cleanup_title: "Today's Cleanup Records",

@@ -266,6 +266,8 @@ const DashboardLogContent: React.FC<Omit<DashboardLogProps, 'onVerify'> & {
   };
 
   const latestLog = logs[logs.length - 1];
+  const logsStale = latestLog &&
+    (lastRefresh?.getTime() ?? Date.now()) - latestLog.timestamp.getTime() > 15 * 60_000;
 
   // 清理记录表格列定义
   const cleanupColumns: ColumnsType<CleanupRecord> = [
@@ -312,6 +314,10 @@ const DashboardLogContent: React.FC<Omit<DashboardLogProps, 'onVerify'> & {
     <>
       {(logsError || cleanupError) && (
         <Alert type="error" showIcon message={t('dashboard.log.request_failed')} />
+      )}
+      {!logsError && logsStale && (
+        <Alert type="warning" showIcon
+          message={`${t('dashboard.log.stale')} ${latestLog.timestamp.toLocaleString()}`} />
       )}
       {/* 清理记录表格 */}
       <Card

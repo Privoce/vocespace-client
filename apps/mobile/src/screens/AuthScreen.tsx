@@ -12,7 +12,13 @@ import { useI18n } from '../i18n';
 import { IconOutline, Input, PrimaryButton, Switch } from '../ui/controls';
 export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBrowse: () => void }) {
   const { t } = useI18n();
-  const m = useAuthForm(account);
+  const m = useAuthForm(account, () => new Promise<boolean>((resolve) => {
+    Alert.alert(t('legal.consent_title'), t('legal.consent_message'), [
+      { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+      { text: t('common.confirm'), onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  }));
+  const busy = account.busy || m.confirming;
   const openLegal = useLegalNavigation();
   const [visible, setVisible] = React.useState(false);
   const text = (key: string) => t(`native_account.${key}`);
@@ -57,7 +63,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
                   key={mode}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: account.screen === mode }}
-                  disabled={account.busy}
+                  disabled={busy}
                   onPress={() => m.open(mode)}
                   style={[styles.tab, account.screen === mode && { backgroundColor: c.accent }]}
                 >
@@ -85,7 +91,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="username"
-            editable={!account.busy}
+            editable={!busy}
             style={styles.input}
           />
         )}
@@ -96,7 +102,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
               value={m.code}
               onChange={m.setCode}
               label={auth('code_label')}
-              disabled={account.busy}
+              disabled={busy}
             />
           </>
         )}
@@ -113,7 +119,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
               autoCapitalize="none"
               autoCorrect={false}
               textContentType={register || reset ? 'newPassword' : 'password'}
-              editable={!account.busy && !(register && m.registrationSent)}
+              editable={!busy && !(register && m.registrationSent)}
               style={styles.input}
               suffix={
                 <Pressable
@@ -137,15 +143,15 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
               value={m.code}
               onChange={m.setCode}
               label={auth('code_label')}
-              disabled={account.busy}
+              disabled={busy}
             />
             {m.registrationSent && <Text style={s.muted}>{auth('registration_code_hint')}</Text>}
           </>
         )}
-        {(register || reset) && (
+        {reset && (
           <PrimaryButton
             type="ghost"
-            disabled={account.busy || m.seconds > 0 || (register && !m.accepted)}
+            disabled={busy || m.seconds > 0}
             onPress={() => {
               void m.sendCode();
             }}
@@ -161,14 +167,14 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
                 accessibilityLabel={text('remember')}
                 checked={m.remember}
                 onChange={m.setRemember}
-                disabled={account.busy}
+                disabled={busy}
               />
               <Text style={s.muted}>{text('remember')}</Text>
             </View>
             {!register && (
               <Pressable
                 accessibilityRole="button"
-                disabled={account.busy}
+                disabled={busy}
                 onPress={() => m.open('forgot')}
               >
                 <Text style={s.link}>{text('forgot')}</Text>
@@ -181,7 +187,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
             <Checkbox
               checked={m.accepted}
               onChange={(event) => m.setAccepted(event.target.checked)}
-              disabled={account.busy}
+              disabled={busy}
               accessibilityLabel={t('legal.accept_label')}
             />
             <Text style={[styles.terms, { flex: 1, textAlign: 'left' }]}>
@@ -207,12 +213,12 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
           </Text>
         )}
         <PrimaryButton
-          loading={account.busy}
+          loading={busy}
           disabled={
             !account.ready ||
-            account.busy ||
-            (!recovery && !m.accepted) ||
-            (account.screen === 'forgot' && m.seconds > 0)
+            busy ||
+            (!recovery && !register && !m.accepted) ||
+            ((account.screen === 'forgot' || (register && !m.code.trim())) && m.seconds > 0)
           }
           style={s.button}
           onPress={() => {
@@ -223,14 +229,16 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
             ? auth('save_reset')
             : account.screen === 'forgot'
               ? `${resendLabel}${m.seconds > 0 ? ` (${m.seconds}s)` : ''}`
-              : text(register ? 'register' : 'login')}
+              : register && !m.code.trim()
+                ? `${auth('send_code')}${m.seconds > 0 ? ` (${m.seconds}s)` : ''}`
+                : text(register ? 'register' : 'login')}
         </PrimaryButton>
         {recovery ? (
           <>
             <View style={[s.line, { marginVertical: 12 }]} />
             <Pressable
               accessibilityRole="button"
-              disabled={account.busy}
+              disabled={busy}
               onPress={() => m.open('login')}
             >
               <Text style={[s.link, { textAlign: 'center' }]}>{auth('back_login')} →</Text>
@@ -238,7 +246,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
             {reset && (
               <Pressable
                 accessibilityRole="button"
-                disabled={account.busy}
+                disabled={busy}
                 onPress={() => m.open('forgot')}
               >
                 <Text style={[s.muted, { textAlign: 'center' }]}>{auth('change_email')}</Text>
@@ -280,7 +288,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
         )}
       </View>
       <View style={{ flex: 1 }} />
-      <PrimaryButton type="ghost" disabled={account.busy} style={styles.guest} onPress={onBrowse}>
+      <PrimaryButton type="ghost" disabled={busy} style={styles.guest} onPress={onBrowse}>
         <Text style={s.muted}>{text('guest_entry')}</Text>
       </PrimaryButton>
     </ScrollView>

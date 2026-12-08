@@ -12,6 +12,8 @@ export function dashboardSnapshot(spaces: SpaceInfoMap, records: SpaceDateRecord
         blur: user.blur,
         screenBlur: user.screenBlur,
         online: user.online,
+        joinedAt: user.online && Number.isFinite(user.startAt) && user.startAt > 0
+          ? user.startAt : undefined,
         isOwner: space.ownerId === id,
         isAuth: user.auth?.platform === 'vocespace' || user.auth?.platform === 'space',
         isGuest: !user.auth || user.auth.identity === 'guest' || user.auth.platform === 'other',

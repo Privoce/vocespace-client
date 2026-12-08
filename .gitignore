@@ -127,3 +127,11 @@ apps/web/public/license/
 !/scripts/tests/dashboard-public.test.ts
 !/scripts/tests/ios-scene-plugin.test.cjs
 !/apps/mobile/tests/startup-media-permissions.test.ts
+!/apps/mobile/tests/screen-capture.test.ts
+!/apps/mobile/tests/conference-recovery.test.ts
+/apps/mobile/modules/*/android/build/
+/apps/mobile/modules/*/android/.gradle/
+!/apps/mobile/tests/auth-screen.test.tsx
+
+!/tests/space-heartbeat.test.ts
+!/tests/heartbeat-worker.test.ts

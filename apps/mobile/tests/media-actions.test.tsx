@@ -5,6 +5,7 @@ const fake = vi.hoisted(() => ({
   model: {} as any,
   toast: vi.fn(),
   toggle: vi.fn(),
+  alert: vi.fn(),
   t: (key: string) => key,
 }));
 vi.mock('../src/analytics', () => ({ analytics: { track: vi.fn() } }));
@@ -12,6 +13,7 @@ vi.mock('../src/i18n', () => ({ useI18n: () => ({ t: fake.t }) }));
 vi.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove() {} }) },
   Clipboard: {},
+  Alert: { alert: fake.alert },
 }));
 vi.mock('@livekit/react-native', () => ({ isTrackReference: () => false }));
 vi.mock('@ant-design/react-native/lib/toast', () => ({
@@ -24,7 +26,7 @@ vi.mock('../src/conference/hooks/useRoomSettings', () => ({
 import { useSharedMeetingRoom } from '../src/conference/hooks/useSharedMeetingRoom';
 import { createMediaController } from '../src/conference/media-controller';
 afterEach(cleanup);
-it('keeps guest controls actionable, shows authorization errors, and indicates pending capture', () => {
+it('keeps voice actionable and explains login on restricted guest video controls', () => {
   fake.model = {
     connection: 'connected',
     allTracks: [],
@@ -45,7 +47,11 @@ it('keeps guest controls actionable, shows authorization errors, and indicates p
   expect(mic.label).not.toContain('邀请');
   expect(view.result.current.actions.find((a) => a.id === 'camera')!.label).not.toContain('邀请');
   act(() => screen.onPress());
-  expect(fake.toggle).toHaveBeenCalledWith('screen');
+  expect(screen.restricted).toBe(true);
+  expect(fake.alert).toHaveBeenCalledWith('common.alert', 'native_settings.media_login_required');
+  expect(fake.toggle).not.toHaveBeenCalledWith('screen');
+  act(() => view.result.current.actions.find((a) => a.id === 'camera')!.onPress());
+  expect(fake.toggle).not.toHaveBeenCalledWith('camera');
   act(() => mic.onPress());
   expect(fake.toggle).toHaveBeenCalledWith('microphone');
   fake.model.media = { ...fake.model.media, busy: 'microphone' };
@@ -62,7 +68,7 @@ it('keeps guest controls actionable, shows authorization errors, and indicates p
   expect(view.result.current.actions[0].disabled).toBe(false);
 });
 it.each(['microphone', 'camera', 'screen'] as const)(
-  'authorizes a guest %s request before starting system capture',
+  'authorizes an eligible member %s request before starting system capture',
   async (device) => {
     let enabled = false;
     let grant!: () => void;
@@ -79,7 +85,7 @@ it.each(['microphone', 'camera', 'screen'] as const)(
       enabled: (source) => source === device && enabled,
     });
     const request = controller.toggle(device);
-    expect(authorize).toHaveBeenCalledWith(device, '', expect.any(AbortSignal));
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith(device, '', expect.any(AbortSignal)));
     expect(capture).not.toHaveBeenCalled();
     grant();
     await request;

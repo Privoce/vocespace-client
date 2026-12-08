@@ -8,6 +8,7 @@ const { TrackSource } = createRequire(new URL('../services/api/package.json', im
 );
 
 const state = vi.hoisted(() => ({
+  account: true,
   member: true,
   session: true,
   rtcSession: 'session',
@@ -20,6 +21,13 @@ const principal: SessionPrincipal = {
   id: 'session', client: 'native', identities: { demo: 'native_guest' },
   expiresAt: Date.now() + 60_000,
 };
+vi.mock('../services/api/account/supabase', () => ({
+  accountConfig: () => ({}),
+  createSupabaseAccountProvider: () => ({ user: async (token: string) => {
+    if (!state.account || token !== 'verified-account') throw new Error('Invalid account');
+    return { id: 'account' };
+  } }),
+}));
 vi.mock('../services/api/lib/server/config', () => ({
   getConfig: () => ({ livekit: { url: 'wss://rtc.invalid', key: 'test', secret: 'test' } }),
 }));
@@ -47,7 +55,7 @@ import { enableNativeMedia, revokeNativeMedia } from '../services/api/lib/server
 
 afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
-  state.member = state.session = true;
+  state.account = state.member = state.session = true;
   state.rtcSession = 'session';
   state.sources = [];
   state.afterGrant = () => {};
@@ -78,8 +86,8 @@ beforeEach(() => {
 });
 
 it.each(['microphone', 'camera', 'screen'] as const)(
-  'grants a confirmed guest only the requested %s source without an invitation', async (device) => {
-    const result = await enableNativeMedia('token', principal, 'join', device, '');
+  'grants an eligible confirmed member only the requested %s source without an invitation', async (device) => {
+    const result = await enableNativeMedia('token', principal, 'join', device, '', device === 'microphone' ? undefined : 'verified-account');
     expect(result.sources).toEqual([device]);
     const source = { microphone: TrackSource.MICROPHONE, camera: TrackSource.CAMERA,
       screen: TrackSource.SCREEN_SHARE }[device];
@@ -94,7 +102,7 @@ it.each(['microphone', 'camera', 'screen'] as const)(
 
 it('retains an existing microphone grant when screen sharing starts', async () => {
   state.sources = [TrackSource.MICROPHONE];
-  const result = await enableNativeMedia('token', principal, 'join', 'screen', '');
+  const result = await enableNativeMedia('token', principal, 'join', 'screen', '', 'verified-account');
   expect(result.sources).toEqual(['microphone', 'screen']);
 });
 
@@ -102,20 +110,32 @@ it.each(['membership', 'session', 'rtc'] as const)('rejects screen sharing with 
   if (kind === 'membership') state.member = false;
   if (kind === 'session') state.session = false;
   if (kind === 'rtc') state.rtcSession = 'another_session';
-  await expect(enableNativeMedia('token', principal, 'join', 'screen', '')).rejects.toThrow();
+  await expect(enableNativeMedia('token', principal, 'join', 'screen', '', 'verified-account')).rejects.toThrow();
   expect(state.update).not.toHaveBeenCalled();
 });
 
 it('removes the RTC member if membership is revoked during the grant RPC', async () => {
   state.afterGrant = () => { state.member = false; };
-  await expect(enableNativeMedia('token', principal, 'join', 'screen', '')).rejects.toThrow();
+  await expect(enableNativeMedia('token', principal, 'join', 'screen', '', 'verified-account')).rejects.toThrow();
   expect(state.remove).toHaveBeenCalledWith('demo', 'native_guest');
 });
 
 it('can stop sharing through moderation and lets the member explicitly start it again', async () => {
-  await enableNativeMedia('token', principal, 'join', 'screen', '');
+  await enableNativeMedia('token', principal, 'join', 'screen', '', 'verified-account');
   await revokeNativeMedia(principal, 'join', 'screen');
   expect(state.sources).toEqual([]);
-  expect((await enableNativeMedia('token', principal, 'join', 'screen', '')).sources)
+  expect((await enableNativeMedia('token', principal, 'join', 'screen', '', 'verified-account')).sources)
     .toEqual(['screen']);
+});
+
+it.each(['camera', 'screen'] as const)('rejects guest %s even with an existing RTC grant or host invitation', async (device) => {
+  state.sources = [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE];
+  await expect(enableNativeMedia('token', principal, 'join', device, 'host-invite'))
+    .rejects.toMatchObject({ code: 'MEDIA_LOGIN_REQUIRED' });
+  expect(state.update).not.toHaveBeenCalled();
+});
+it('does not accept an unverified account token for video publishing', async () => {
+  await expect(enableNativeMedia('token', principal, 'join', 'camera', '', 'forged'))
+    .rejects.toThrow();
+  expect(state.update).not.toHaveBeenCalled();
 });

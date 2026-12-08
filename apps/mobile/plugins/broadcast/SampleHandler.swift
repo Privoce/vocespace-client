@@ -62,6 +62,7 @@ class SampleHandler: RPBroadcastSampleHandler {
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         switch sampleBufferType {
         case RPSampleBufferType.video:
+            if frameCount == 0 { DarwinNotificationCenter.shared.postNotification(.broadcastFrame) }
             // very simple mechanism for adjusting frame rate by using every third frame
             frameCount += 1
             if frameCount % 3 == 0 {

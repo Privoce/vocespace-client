@@ -1,3 +1,8 @@
+import { requestMediaPermission } from '../permissions/media-permission';
+import { AppState, Platform } from 'react-native';
+import { permissions } from '@livekit/react-native-webrtc';
+import { meetingLifecycle } from './native-lifecycle';
+import { publishConfirmedScreen } from './screen-capture';
 import { combineAbortSignals } from '../api/abort';
 import { systemInteraction } from '../ui/system-interaction';
 import { analytics } from '../analytics';
@@ -10,7 +15,7 @@ import type {
   NativeWidgetAction,
 } from '@vocespace/contracts';
 import { AudioSession } from '@livekit/react-native';
-import { ParticipantEvent, Room, RoomEvent, Track } from 'livekit-client';
+import { ConnectionState, DisconnectReason, ParticipantEvent, Room, RoomEvent, Track } from 'livekit-client';
 import type { createNativeApi } from '../api/session';
 import { createMediaController } from './media-controller';
 import type { NativeDevice, NativeJoin } from '@vocespace/contracts';
@@ -19,6 +24,15 @@ import type { ConferenceRoom } from './controller';
 export class NativeRoom implements ConferenceRoom {
   readonly raw = new Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true });
   private subscribed = false;
+  private background = false;
+  private audioNotification = '';
+  setAudioNotification(text: string) { this.audioNotification = text; }
+  setBackground(value: boolean) {
+    this.background = value;
+    this.onPublication();
+    if (!value && this.raw.state !== ConnectionState.Connected) return Promise.resolve();
+    return this.media.setBackground(value);
+  }
   private directory?: NativeRoomDirectory;
   private directoryTimer?: ReturnType<typeof setInterval>;
   private directoryFlight?: Promise<void>;
@@ -153,6 +167,13 @@ export class NativeRoom implements ConferenceRoom {
     }
     if (this.subscribed) void this.media.refresh();
   };
+  private readonly disconnected = (reason?: DisconnectReason) => {
+    const recoverable = reason === undefined || [DisconnectReason.UNKNOWN_REASON,
+      DisconnectReason.SERVER_SHUTDOWN, DisconnectReason.STATE_MISMATCH, DisconnectReason.MIGRATION,
+      DisconnectReason.SIGNAL_CLOSE, DisconnectReason.CONNECTION_TIMEOUT, DisconnectReason.MEDIA_FAILURE,
+      DisconnectReason.JOIN_FAILURE].includes(reason);
+    this.onDisconnected(recoverable);
+  };
   readonly media;
   showScreenPicker?: () => Promise<void>;
   private readonly syncMedia = () => this.media.sync();
@@ -178,14 +199,19 @@ export class NativeRoom implements ConferenceRoom {
         track?._setVolume?.(volume);
       }
   };
+  private readonly reconnected = () => {
+    this.onPublication();
+    void this.media.setBackground(this.background);
+  };
   private readonly onPublication = () => {
-    if (!this.subscribed) return;
+    if (!this.subscribed || this.raw.state !== ConnectionState.Connected) return;
     const ids =
       this.directory?.rooms.find((room) => room.name === this.directory?.current)?.participantIds ||
       [];
     for (const participant of this.raw.remoteParticipants.values()) {
       for (const publication of participant.trackPublications.values())
-        publication.setSubscribed(ids.includes(participant.identity));
+        publication.setSubscribed(ids.includes(participant.identity) &&
+          !(this.background && publication.kind === Track.Kind.Video));
     }
   };
   records(signal?: AbortSignal) {
@@ -229,14 +255,16 @@ export class NativeRoom implements ConferenceRoom {
     return snapshot;
   }
   constructor(
-    private readonly onDisconnected: () => void,
+    private readonly onDisconnected: (recoverable?: boolean) => void,
     private readonly api: ReturnType<typeof createNativeApi>,
+    private readonly accountToken: () => Promise<string>,
   ) {
     this.media = createMediaController({
       analytics,
       status: (signal) => api.sdk.native.mediaStatus(this.details!.joinId, signal),
-      authorize: (device, id, signal) =>
-        api.sdk.native.enableMedia(this.details!.joinId, device, id, signal),
+      authorize: async (device, id, signal) =>
+        api.sdk.native.enableMedia(this.details!.joinId, device, id, signal,
+          device === 'microphone' ? undefined : await this.accountToken()),
       enabled: (device) =>
         device === 'microphone'
           ? this.raw.localParticipant.isMicrophoneEnabled
@@ -246,15 +274,35 @@ export class NativeRoom implements ConferenceRoom {
       capture: async (device, enabled) => {
         const capture = async () => {
           if (enabled) await this.waitForPermission(device);
-          if (device === 'microphone')
-            await this.raw.localParticipant.setMicrophoneEnabled(
-              enabled,
-              this.settingsSnapshot?.audioProcessing,
-            );
-          else if (device === 'camera') await this.raw.localParticipant.setCameraEnabled(enabled);
+          if (device === 'microphone') {
+            if (enabled) {
+              await requestMediaPermission(permissions, 'microphone');
+              if (this.captureAbort.signal.aborted) return;
+              await meetingLifecycle.startAudio(true, this.audioNotification);
+            }
+            await this.raw.localParticipant.setMicrophoneEnabled(enabled, this.settingsSnapshot?.audioProcessing);
+            if (!enabled && !this.captureAbort.signal.aborted)
+              await meetingLifecycle.startAudio(false, this.audioNotification);
+          }
+          else if (device === 'camera') {
+            if (enabled) await requestMediaPermission(permissions, 'camera');
+            if (!this.captureAbort.signal.aborted || !enabled)
+              await this.raw.localParticipant.setCameraEnabled(enabled);
+          }
           else {
-            if (enabled) await this.showScreenPicker?.();
-            await this.raw.localParticipant.setScreenShareEnabled(enabled, { audio: false });
+            if (enabled) {
+              if (Platform.OS === 'ios' && !this.showScreenPicker) throw new Error('SCREEN_EXTENSION_REQUIRED');
+              await publishConfirmedScreen({
+                signal: this.captureAbort.signal,
+                prepare: meetingLifecycle.prepareScreen,
+                create: () => this.raw.localParticipant.createScreenTracks({ audio: false }),
+                showPicker: async () => { await this.showScreenPicker?.(); },
+                confirm: meetingLifecycle.confirmScreen,
+                cancel: meetingLifecycle.cancelScreen,
+                publish: (track) => this.raw.localParticipant.publishTrack(track),
+                unpublish: (track) => this.raw.localParticipant.unpublishTrack(track),
+              });
+            } else await this.raw.localParticipant.setScreenShareEnabled(false);
           }
         };
         if (enabled) await systemInteraction.run(capture);
@@ -269,9 +317,9 @@ export class NativeRoom implements ConferenceRoom {
     this.raw.on(RoomEvent.LocalTrackUnpublished, this.syncMedia);
     this.raw.on(RoomEvent.TrackMuted, this.syncMedia);
     this.raw.on(RoomEvent.TrackUnmuted, this.syncMedia);
-    this.raw.on(RoomEvent.Disconnected, onDisconnected);
+    this.raw.on(RoomEvent.Disconnected, this.disconnected);
     this.raw.on(RoomEvent.TrackPublished, this.onPublication);
-    this.raw.on(RoomEvent.Reconnected, this.onPublication);
+    this.raw.on(RoomEvent.Reconnected, this.reconnected);
     this.raw.on(RoomEvent.TrackSubscribed, this.applyVolume);
     this.raw.on(RoomEvent.ParticipantConnected, this.previewPermissions);
     this.raw.on(RoomEvent.ParticipantDisconnected, this.previewPermissions);
@@ -279,6 +327,7 @@ export class NativeRoom implements ConferenceRoom {
   async connect(details: NativeJoin) {
     this.details = details;
     await AudioSession.startAudioSession();
+    await meetingLifecycle.startAudio(false, this.audioNotification);
     await this.raw.connect(details.serverUrl, details.participantToken, { autoSubscribe: false });
     this.previewPermissions();
   }
@@ -289,9 +338,11 @@ export class NativeRoom implements ConferenceRoom {
     );
     await this.refreshDirectory();
     this.subscribed = true;
-    this.onPublication();
+    await this.setBackground(AppState.currentState !== 'active');
     this.directoryTimer = setInterval(() => {
+      if (this.raw.state !== ConnectionState.Connected) return;
       void this.refreshDirectory().catch((error) => {
+        if (this.captureAbort.signal.aborted || this.raw.state !== ConnectionState.Connected) return;
         // Never keep receiving stale room subscriptions when membership cannot be verified.
         for (const participant of this.raw.remoteParticipants.values())
           for (const publication of participant.trackPublications.values())
@@ -304,14 +355,15 @@ export class NativeRoom implements ConferenceRoom {
   async disconnect() {
     this.subscribed = false;
     clearInterval(this.directoryTimer);
-    this.raw.off(RoomEvent.Disconnected, this.onDisconnected);
+    this.raw.off(RoomEvent.Disconnected, this.disconnected);
     this.raw.off(RoomEvent.TrackPublished, this.onPublication);
-    this.raw.off(RoomEvent.Reconnected, this.onPublication);
+    this.raw.off(RoomEvent.Reconnected, this.reconnected);
     this.raw.off(RoomEvent.TrackSubscribed, this.applyVolume);
     this.raw.off(RoomEvent.ParticipantConnected, this.previewPermissions);
     this.raw.off(RoomEvent.ParticipantDisconnected, this.previewPermissions);
     // stop() invalidates pending permission/capture attempts before releasing this room.
     this.captureAbort.abort();
+    await meetingLifecycle.cancelScreen().catch(() => {});
     let captureFailure: unknown;
     try {
       await this.media.stop();
@@ -330,7 +382,8 @@ export class NativeRoom implements ConferenceRoom {
       await this.raw.disconnect();
       if (captureFailure) throw captureFailure;
     } finally {
-      await AudioSession.stopAudioSession();
+      try { await AudioSession.stopAudioSession(); }
+      finally { await meetingLifecycle.stopAudio(); }
     }
   }
 }

@@ -97,3 +97,17 @@ it('reports server failures and allows refresh without discarding a valid creden
   });
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
+
+it('warns about old worker logs even after a successful refresh and clears only for a new log', async () => {
+  render(<DashboardLog onVerify={verify} />);
+  await screen.findByText(/dashboard.log.stale/);
+  fireEvent.click(screen.getAllByText('dashboard.log.refresh').at(-1)!);
+  await waitFor(() => expect(fixture.request.mock.calls.length).toBeGreaterThan(2));
+  expect(screen.getByText(/dashboard.log.stale/)).toBeTruthy();
+  fixture.request.mockImplementation(async () => Response.json({ logs: [
+    { id: 'new', timestamp: Date.now(), message: 'new worker run', type: 'info' },
+  ] }));
+  fireEvent.click(screen.getAllByText('dashboard.log.refresh').at(-1)!);
+  await screen.findByText('new worker run');
+  expect(screen.queryByText(/dashboard.log.stale/)).toBeNull();
+});

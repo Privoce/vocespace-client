@@ -57,3 +57,5 @@ Web Phone 与 Native 复用 packages/ui/src/meeting 的单份布局、控制栏�
 2026-10-11 当前交互更新：手动 Space 输入在首页；会议 Tab 纵向 HLS 预览主会场（全部子 Room 排除），首帧后连续有效播放 15 秒或点击按钮才正式加入。预览 Hook 持有唯一 expo-video player，正式 RTC 前卸载媒体；拖动/切 Tab/非 active AppState 立即取消，迟到 lease 要释放。本机 autoJoin 与 previewMuted 生效。新增原生模块必须重建 development build；不能以 Expo JS 导出宣称 HLS 真机通过。
 
 2026-12-03 用户最新调整（取代此前设备邀请门槛）：所有已确认入会的成员均可主动开启麦克风、摄像头和屏幕共享。Native API 仍验证会话、成员和 RTC 绑定，按本人请求授予单一 source；不要求主持人邀请、不自动采集。主持人仍可停止当前设备，成员可主动重新开启。见 docs/mobile-media-access-2026-12-03.md。
+
+2026-12-07 用户最新调整（覆盖此前普通后台退出、后台关闭麦克风和全员视频发布）：App 启动不请求媒体权限，点击设备才按需申请。访客可开麦并观看远端摄像头/共享，自己开启摄像头和共享需登录；置灰入口仍可点击查看登录提示。后台保留会议与语音，暂停本地摄像头和远端视频订阅；回前台恢复，后台网络连接失效可重新加入原公共房间，主动退出/主持人移除不能自动重入。iOS 屏幕轨道必须等待广播扩展真实视频样本确认后再发布，取消/超时不创建共享 tile。本地 Expo 模块源码位于 apps/mobile/modules/vocespace-meeting；本批需新原生包，编译不代表真机后台音频/共享验收。见 docs/mobile-permissions-background-2026-12-07.md。

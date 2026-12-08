@@ -5,6 +5,8 @@ export interface DashboardParticipant {
   blur: number;
   screenBlur: number;
   online: boolean;
+  /** Current business session start (milliseconds), never accumulated nickname history. */
+  joinedAt?: number;
   isOwner: boolean;
   isAuth: boolean;
   isGuest: boolean;

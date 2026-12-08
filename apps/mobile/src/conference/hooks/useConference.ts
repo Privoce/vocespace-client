@@ -1,3 +1,5 @@
+import type { AccountModel } from '../../account/hooks/useAccount';
+import { ApiError } from '@vocespace/client-sdk';
 import { systemInteraction } from '../../ui/system-interaction';
 import { createConferenceBackgroundPolicy } from '../background-policy';
 import { analytics } from '../../analytics';
@@ -13,7 +15,9 @@ import { createLeaveGuard } from '../leave-guard';
 import { NativeRoom } from '../room';
 import { useConferenceChat } from '../../chat/hooks/useConferenceChat';
 
-export function useConference() {
+export function useConference(account: AccountModel) {
+  const accountRef = useRef(account);
+  accountRef.current = account;
   const { t } = useI18n();
   const translate = useRef(t);
   translate.current = t;
@@ -21,6 +25,7 @@ export function useConference() {
   const [controller] = useState(() =>
     createConferenceController({
       analytics,
+      background: () => AppState.currentState !== 'active',
       ensureSession: async () => {
         if (!api) throw new Error('SERVICE_NOT_CONFIGURED');
         await api.ensureSession();
@@ -42,7 +47,14 @@ export function useConference() {
       },
       confirm: (id, signal) => api!.sdk.native.confirm(id, signal),
       leave: (id) => api!.sdk.native.leave(id),
-      createRoom: (onDisconnected) => new NativeRoom(onDisconnected, api!),
+      createRoom: (onDisconnected) => {
+        const room = new NativeRoom(onDisconnected, api!, async () => {
+        if (!accountRef.current.signedIn) throw new ApiError(403, 'MEDIA_LOGIN_REQUIRED', 'Login required');
+        return accountRef.current.mediaAccessToken();
+        });
+        room.setAudioNotification(translate.current('native_settings.background_audio'));
+        return room;
+      },
       newId: () => Crypto.randomUUID(),
     }),
   );
@@ -69,17 +81,25 @@ export function useConference() {
         ),
     }),
   );
+  const wasSignedIn = useRef(account.signedIn);
+  useEffect(() => {
+    if (wasSignedIn.current && !account.signedIn) void controller.leave('user');
+    wasSignedIn.current = account.signedIn;
+  }, [account.signedIn, controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const chat = useConferenceChat(api, state.phase === 'joined' ? state.joined : undefined);
   const { onControl } = chat;
   useEffect(() => {
     const policy = createConferenceBackgroundPolicy({
-      background: () => AppState.currentState === 'background',
+      background: () => AppState.currentState !== 'active',
       systemInteraction: systemInteraction.active,
-      media: () => controller.getSnapshot().room?.media,
-      leave: () => controller.leave('background'),
+      room: () => controller.getSnapshot().room,
+      resume: () => controller.resume(),
     });
-    const listener = AppState.addEventListener('change', policy.check);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'background') controller.markBackground();
+      policy.check();
+    });
     const stopInteractions = systemInteraction.subscribe(policy.check);
     let media = controller.getSnapshot().room?.media;
     let stopMedia = media?.subscribe(policy.check);
@@ -123,7 +143,9 @@ export function useConference() {
   useEffect(() => {
     if (state.phase === 'joined' && chat.state.connection === 'connected')
       void state.room?.media.refresh();
-    if (state.phase === 'joined' && chat.state.connection === 'denied')
+    if (state.phase === 'joined' && chat.state.connection === 'denied' &&
+        !controller.isRecoveryPending() &&
+        !(controller.wasBackgrounded() && state.room?.raw.state !== 'connected'))
       void controller.leave('disconnected');
   }, [chat.state.connection, controller, state.phase, state.room]);
   const listSpaces = useCallback(
@@ -155,6 +177,7 @@ export function useConference() {
     [api],
   );
   return {
+    signedIn: account.signedIn,
     feedback: async (body: FeedbackBody) => {
       if (!api) throw new Error('SERVICE_NOT_CONFIGURED');
       await api.ensureSession();

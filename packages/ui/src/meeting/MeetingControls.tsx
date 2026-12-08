@@ -21,7 +21,7 @@ export function MeetingControls({ actions, Button, Icon }: MeetingControlsProps)
                     name={action.icon}
                     size={21}
                     color={
-                      action.disabled
+                      action.disabled || action.restricted
                         ? '#66707A'
                         : action.danger
                           ? '#FF4D4F'

@@ -33,8 +33,6 @@ import {
   handleIdentityType,
 } from '@vocespace/domain/space';
 import { RoomServiceClient } from 'livekit-server-sdk';
-import { notifyParticipantReinit } from '../lib/realtime/server';
-import { WsParticipant } from '@vocespace/domain/socket';
 import {
   AllowGuestBody,
   CheckNameBody,
@@ -98,7 +96,7 @@ export async function GET(request: ApiRequest) {
     // Dashboard requests the full retained heartbeat window (200 entries).
     const limit = parsePageLimit(request.nextUrl.searchParams.get('limit'), 200);
     const logs = await SpaceManager.getHeartbeatLogs(limit);
-    return ApiResponse.json({ logs }, { status: 200 });
+    return ApiResponse.json({ logs }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
   }
   // 清空心跳日志 --------------------------------------------------------------------------
   if (isClearHeartbeatLog) {
@@ -110,7 +108,9 @@ export async function GET(request: ApiRequest) {
     const page = parseInt(request.nextUrl.searchParams.get('page') || '1', 10);
     const pageSize = parsePageLimit(request.nextUrl.searchParams.get('pageSize') || '10');
     const { records, total } = await SpaceManager.getTodayCleanupRecords(page, pageSize);
-    return ApiResponse.json({ records, total, page, pageSize }, { status: 200 });
+    return ApiResponse.json({ records, total, page, pageSize }, {
+      status: 200, headers: { 'Cache-Control': 'no-store' },
+    });
   }
   // 清空今日清理记录 ----------------------------------------------------------------------
   if (isClearCleanupRecords) {
@@ -1094,221 +1094,5 @@ const reallyLeaveSpace = async (spaceName: string, participantId: string): Promi
   return false;
 };
 
-// 用户心跳检测
-// 经过测试，发现当用户退出房间时可能会失败，导致用户实际已经退出，但服务端数据还存在
-// 增加心跳检测，定时检查用户是否在线，若用户已经离线，需要从房间中进行移除, 依赖livekit server api
-export const userHeartbeat = async () => {
-  const { livekit: { url: LIVEKIT_URL, key: LIVEKIT_API_KEY, secret: LIVEKIT_API_SECRET } } = getConfig();
-  const startTime = Date.now();
-  console.log('Running user heartbeat check...');
-  await SpaceManager.addHeartbeatLog('开始执行用户心跳检测...', 'info');
-
-  try {
-    if (
-      isUndefinedString(LIVEKIT_API_KEY) ||
-      isUndefinedString(LIVEKIT_API_SECRET) ||
-      isUndefinedString(LIVEKIT_URL)
-    ) {
-      console.warn("URL: ", LIVEKIT_URL);
-      console.warn('LiveKit API credentials are not set, skipping user heartbeat check.');
-      await SpaceManager.addHeartbeatLog('LiveKit API 配置未设置，跳过心跳检测', 'warn');
-      return;
-    }
-
-    let hostname = LIVEKIT_URL!.replace('wss', 'https').replace('ws', 'http');
-    const roomServer = new RoomServiceClient(hostname, LIVEKIT_API_KEY!, LIVEKIT_API_SECRET!);
-    
-    // 获取 LiveKit 中的所有房间
-    const lkRooms = await roomServer.listRooms();
-    const lkRoomNames = new Set(lkRooms.map((r) => r.name));
-    await SpaceManager.addHeartbeatLog(`LiveKit 中有 ${lkRooms.length} 个活跃房间`, 'info');
-
-    // 获取 Redis 中的所有房间
-    const redisRooms = await SpaceManager.getAllSpaces();
-    const redisRoomNames = Object.keys(redisRooms);
-    await SpaceManager.addHeartbeatLog(`Redis 中有 ${redisRoomNames.length} 个房间`, 'info');
-
-    let totalRemoved = 0;
-    let totalReInit = 0;
-    let totalGhostRooms = 0;
-    let totalPersistentRoomCleanups = 0;
-
-    // 场景1: 清理 Redis 中存在但 LiveKit 中不存在的幽灵房间
-    const ghostRooms = redisRoomNames.filter((name) => !lkRoomNames.has(name));
-    if (ghostRooms.length > 0) {
-      await SpaceManager.addHeartbeatLog(
-        `发现 ${ghostRooms.length} 个幽灵房间 (Redis有但LiveKit无): [${ghostRooms.join(', ')}]`,
-        'warn',
-      );
-
-      for (const roomName of ghostRooms) {
-        const redisRoom = redisRooms[roomName];
-        const participantCount = Object.keys(redisRoom.participants).length;
-
-        // 检查是否为持久化房间
-        if (redisRoom.persistence) {
-          await SpaceManager.addHeartbeatLog(
-            `持久化房间 [${roomName}] 在 LiveKit 中不存在，仅清理参与者数据，保留房间配置`,
-            'info',
-          );
-
-          // 持久化房间：只清理参与者，保留房间数据
-          for (const participantId of Object.keys(redisRoom.participants)) {
-            try {
-              await SpaceManager.removeParticipant(roomName, participantId);
-              const participantName = redisRoom.participants[participantId]?.name || participantId;
-              await SpaceManager.addHeartbeatLog(
-                `✓ 已从持久化房间 [${roomName}] 移除参与者: ${participantName} (${participantId})`,
-                'info',
-              );
-              totalRemoved++;
-            } catch (removeError) {
-              await SpaceManager.addHeartbeatLog(
-                `✗ 移除持久化房间参与者 ${participantId} 失败: ${removeError instanceof Error ? removeError.message : '未知错误'}`,
-                'error',
-              );
-            }
-          }
-          // 记录清理数据（持久化房间清理参与者）
-          if (participantCount > 0) {
-            await SpaceManager.addCleanupRecord(roomName, participantCount, 'persistent_room_cleanup');
-            totalPersistentRoomCleanups++;
-          }
-        } else {
-          // 非持久化房间：删除整个房间
-          await SpaceManager.addHeartbeatLog(
-            `清理幽灵房间 [${roomName}]，包含 ${participantCount} 个参与者`,
-            'warn',
-          );
-
-          try {
-            await SpaceManager.deleteSpace(roomName, Date.now());
-            await SpaceManager.addHeartbeatLog(
-              `✓ 已删除幽灵房间: ${roomName}`,
-              'info',
-            );
-            // 记录清理数据
-            await SpaceManager.addCleanupRecord(roomName, participantCount, 'ghost_room');
-            totalGhostRooms++;
-            totalRemoved += participantCount;
-          } catch (deleteError) {
-            await SpaceManager.addHeartbeatLog(
-              `✗ 删除幽灵房间 ${roomName} 失败: ${deleteError instanceof Error ? deleteError.message : '未知错误'}`,
-              'error',
-            );
-          }
-        }
-      }
-    }
-
-    // 场景2: 处理 LiveKit 和 Redis 都存在的房间，对比参与者
-    for (const room of lkRooms) {
-      const roomParticipants = await roomServer.listParticipants(room.name);
-      const redisRoom = await SpaceManager.getSpaceInfo(room.name);
-      if (!redisRoom) {
-        await SpaceManager.addHeartbeatLog(
-          `房间 [${room.name}] 在 Redis 中不存在，跳过`,
-          'warn',
-        );
-        continue;
-      }
-
-      const redisParticipants = Object.keys(redisRoom.participants);
-      
-      // 打印调试信息
-      const lkIdentities = roomParticipants.map((p) => p.identity);
-      await SpaceManager.addHeartbeatLog(
-        `房间 [${room.name}] - LiveKit 参与者: [${lkIdentities.join(', ')}]`,
-        'info',
-      );
-      await SpaceManager.addHeartbeatLog(
-        `房间 [${room.name}] - Redis 参与者: [${redisParticipants.join(', ')}]`,
-        'info',
-      );
-
-      // 找出 Redis 中有但 LiveKit 中没有的参与者（已离线）
-      const inRedisNotInLK = redisParticipants.filter((p) => {
-        return !roomParticipants.some((lkParticipant) => lkParticipant.identity === p);
-      });
-
-      // 找出 LiveKit 中有但 Redis 中没有的参与者（需要重新初始化）
-      const inLKNotInRedis = roomParticipants.filter((lkParticipant) => {
-        return !redisParticipants.includes(lkParticipant.identity);
-      });
-
-      await SpaceManager.addHeartbeatLog(
-        `房间 [${room.name}] - 需要清理 (Redis有但LiveKit无): [${inRedisNotInLK.join(', ')}]`,
-        'info',
-      );
-      await SpaceManager.addHeartbeatLog(
-        `房间 [${room.name}] - 需要重新初始化 (LiveKit有但Redis无): [${inLKNotInRedis.map((p) => p.identity).join(', ')}]`,
-        'info',
-      );
-
-      // 清理离线用户
-      if (inRedisNotInLK.length > 0) {
-        await SpaceManager.addHeartbeatLog(
-          `房间 [${room.name}] 发现 ${inRedisNotInLK.length} 个离线用户需要清理: ${inRedisNotInLK.join(', ')}`,
-          'warn',
-        );
-
-        for (const participantId of inRedisNotInLK) {
-          try {
-            await SpaceManager.removeParticipant(room.name, participantId);
-            const participantName = redisRoom.participants[participantId]?.name || participantId;
-            await SpaceManager.addHeartbeatLog(
-              `✓ 已从房间 [${room.name}] 移除离线用户: ${participantName} (${participantId})`,
-              'info',
-            );
-            totalRemoved++;
-          } catch (removeError) {
-            await SpaceManager.addHeartbeatLog(
-              `✗ 移除用户 ${participantId} 失败: ${removeError instanceof Error ? removeError.message : '未知错误'}`,
-              'error',
-            );
-          }
-        }
-        // 记录清理数据（有Redis无LiveKit的参与者）
-        await SpaceManager.addCleanupRecord(room.name, inRedisNotInLK.length, 'redis_no_livekit');
-      }
-
-      // 重新初始化用户
-      if (inLKNotInRedis.length > 0) {
-        const identities = inLKNotInRedis.map((p) => p.identity).join(', ');
-        await SpaceManager.addHeartbeatLog(
-          `房间 [${room.name}] 发现 ${inLKNotInRedis.length} 个用户需要重新初始化: ${identities}`,
-          'warn',
-        );
-
-        for (const participant of inLKNotInRedis) {
-          notifyParticipantReinit({
-            space: room.name,
-            participantId: participant.identity,
-          } as WsParticipant);
-          await SpaceManager.addHeartbeatLog(
-            `✓ 已发送重新初始化请求给用户: ${participant.identity}`,
-            'info',
-          );
-          totalReInit++;
-        }
-      }
-
-      if (inRedisNotInLK.length === 0 && inLKNotInRedis.length === 0) {
-        await SpaceManager.addHeartbeatLog(
-          `房间 [${room.name}] 状态正常，无需处理`,
-          'info',
-        );
-      }
-    }
-
-    const duration = ((Date.now() - startTime) / 1000).toFixed(2);
-    const summary = `心跳检测完成: 耗时 ${duration}s, 清理 ${totalGhostRooms} 个幽灵房间, 清理 ${totalPersistentRoomCleanups} 个持久化房间参与者, 清理 ${totalRemoved} 个离线用户, 重新初始化 ${totalReInit} 个用户`;
-    await SpaceManager.addHeartbeatLog(summary, 'info');
-    console.log(summary);
-  } catch (error) {
-    const errorMsg = `心跳检测出错: ${error instanceof Error ? error.message : '未知错误'}`;
-    console.error('Error in userHeartbeat:', error);
-    await SpaceManager.addHeartbeatLog(errorMsg, 'error');
-    // 网络错误或LiveKit服务器不可达时，记录错误但不中断定时任务
-  }
-};
+// Compatibility export; scheduling remains owned by the API worker.
+export { userHeartbeat } from '../lib/server/space-heartbeat';

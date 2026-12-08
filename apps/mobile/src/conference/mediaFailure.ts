@@ -2,6 +2,8 @@ import { ApiError } from '@vocespace/client-sdk';
 
 export function mediaFailure(error: unknown, t?: (key: string) => string) {
   if (error instanceof ApiError) {
+    if (error.code === 'MEDIA_LOGIN_REQUIRED' || error.code === 'AUTH_SESSION_REQUIRED')
+      return t?.('native_settings.media_login_required') || '登录后可开启摄像头和共享屏幕。';
     if (error.code === 'MEDIA_INVITATION_REQUIRED')
       return t?.('native_settings.media_server_outdated') ||
         '当前会议服务仍要求主持人邀请，请联系部署管理员更新 API 服务后重试。';

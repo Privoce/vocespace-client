@@ -38,6 +38,8 @@ export interface MeetingAction {
   danger?: boolean;
   loading?: boolean;
   muted?: boolean;
+  /** Unavailable capability whose control still explains how to unlock it. */
+  restricted?: boolean;
   badge?: number;
   description?: string;
   menu?: ReactNode;

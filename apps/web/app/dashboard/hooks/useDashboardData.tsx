@@ -43,23 +43,7 @@ export function useDashboardData(context: ReturnType<typeof useDashboardState>) 
       }
       const { spaces: spaceInfoMap, records } = await response.json() as DashboardSnapshot;
 
-      const historicalDurations: { [spaceId: string]: { [name: string]: number } } = {};
-
       if (records) {
-        Object.entries(records).forEach(([spaceId, timeRecords]) => {
-          historicalDurations[spaceId] = {};
-          Object.entries(timeRecords.participants).forEach(
-            ([participantName, participantRecords]) => {
-              let totalDuration = 0;
-              participantRecords.forEach((record) => {
-                const end = record.end || Date.now();
-                totalDuration += end - record.start;
-              });
-              historicalDurations[spaceId][participantName] = totalDuration;
-            },
-          );
-        });
-
         processHistoryData(records);
       }
 
@@ -87,10 +71,10 @@ export function useDashboardData(context: ReturnType<typeof useDashboardState>) 
                 unAuthCount++;
               }
 
-              const historicalDuration = historicalDurations[spaceId]?.[participant.name] || 0;
-              const hours = Math.floor(historicalDuration / 3600000);
-              const minutes = Math.floor((historicalDuration % 3600000) / 60000);
-              const duringDisplay = `${hours}h ${minutes}m`;
+              const duration = participant.online && participant.joinedAt
+                ? Math.max(0, Date.now() - participant.joinedAt) : null;
+              const duringDisplay = duration === null ? '—' :
+                `${Math.floor(duration / 3600000)}h ${Math.floor((duration % 3600000) / 60000)}m`;
 
               participantsData.push({
                 key: `${spaceId}-${participantId}`,

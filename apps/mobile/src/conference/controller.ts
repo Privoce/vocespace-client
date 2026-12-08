@@ -29,7 +29,8 @@ interface Ports<R extends ConferenceRoom> {
   ): Promise<NativeJoin>;
   confirm(joinId: string, signal: AbortSignal): Promise<void>;
   leave(joinId: string): Promise<void>;
-  createRoom(onDisconnected: () => void): R;
+  createRoom(onDisconnected: (recoverable?: boolean) => void): R;
+  background?(): boolean;
   newId(): string;
 }
 interface Attempt<R> {
@@ -45,12 +46,17 @@ interface Attempt<R> {
   joinedAt?: number;
   left?: boolean;
   reason?: AnalyticsLeaveReason;
+  backgrounded?: boolean;
+  reconnectPending?: boolean;
+  retry?: () => Promise<void> | undefined;
 }
 
 /** One owner above the tabs: no new room until the previous attempt and its cleanup settle. */
 export function createConferenceController<R extends ConferenceRoom>(ports: Ports<R>) {
   let state: ConferenceState<R> = { phase: 'idle' };
   let active: Attempt<R> | undefined;
+  let navigation = 0;
+  let resuming: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const set = (next: ConferenceState<R>) => {
     state = next;
@@ -78,6 +84,7 @@ export function createConferenceController<R extends ConferenceRoom>(ports: Port
     }
   }
   async function leave(reason: AnalyticsLeaveReason = 'user') {
+    navigation++;
     const attempt = active;
     if (!attempt) {
       set({ phase: 'idle' });
@@ -99,6 +106,18 @@ export function createConferenceController<R extends ConferenceRoom>(ports: Port
       return false;
     }
   }
+  function resume() {
+    if (!active?.reconnectPending || ports.background?.()) return Promise.resolve();
+    if (resuming) return resuming;
+    const attempt = active;
+    attempt.reconnectPending = false;
+    const revision = navigation + 1;
+    resuming = (async () => {
+      if (await leave('disconnected') && navigation === revision && !active)
+        await attempt.retry?.();
+    })().finally(() => { resuming = undefined; });
+    return resuming;
+  }
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) {
@@ -108,8 +127,12 @@ export function createConferenceController<R extends ConferenceRoom>(ports: Port
       };
     },
     hasPendingCleanup: () => !!active,
+    isRecoveryPending: () => !!active?.reconnectPending,
+    wasBackgrounded: () => !!active?.backgrounded,
     leave,
-    join(
+    resume,
+    markBackground() { if (active) active.backgrounded = true; },
+    join: function join(
       spaceName: string,
       nickname: string,
       childRoom?: string,
@@ -119,10 +142,11 @@ export function createConferenceController<R extends ConferenceRoom>(ports: Port
         method?: 'manual' | 'auto';
         switchFrom?: 'main' | 'child';
       } = {},
-    ) {
+    ): Promise<void> | undefined {
       if (active) return active.work;
       const attempt: Attempt<R> = {
         id: ports.newId(),
+        retry: () => join(spaceName, nickname, childRoom, false, options),
         cancelled: false,
         prepared: false,
         abort: new AbortController(),
@@ -157,8 +181,12 @@ export function createConferenceController<R extends ConferenceRoom>(ports: Port
             ),
           );
           if (attempt.cancelled) return;
-          attempt.room = ports.createRoom(() => {
-            if (!attempt.cancelled) void leave('disconnected');
+          attempt.room = ports.createRoom((recoverable = false) => {
+            if (attempt.cancelled) return;
+            if (recoverable && attempt.joinedAt !== undefined && attempt.backgrounded) {
+              attempt.reconnectPending = true;
+              void resume();
+            } else void leave('disconnected');
           });
           await atJoinStage('connect', () => attempt.room!.connect(details));
           if (attempt.cancelled) return;

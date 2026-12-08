@@ -49,7 +49,7 @@ it('projects only display fields and times, excluding room and member secrets', 
   expect(snapshot.spaces.demo.participants.owner).toMatchObject({ name: 'Alice', isOwner: true });
   expect(Object.keys(snapshot.spaces.demo).sort()).toEqual(['isRecording', 'participants']);
   expect(Object.keys(snapshot.spaces.demo.participants.owner).sort()).toEqual([
-    'blur', 'isAuth', 'isGuest', 'isOwner', 'name', 'online', 'screenBlur', 'virtualEnabled', 'volume',
+    'blur', 'isAuth', 'isGuest', 'isOwner', 'joinedAt', 'name', 'online', 'screenBlur', 'virtualEnabled', 'volume',
   ]);
   expect(JSON.stringify(snapshot)).not.toContain('private-socket');
   expect(snapshot.records.demo.space).toEqual([{ start: 100, end: 200 }]);
@@ -69,6 +69,22 @@ it('allows background task records without credentials but keeps mutations prote
       headers: { 'x-vocespace-request': '1' },
     }), '/api/space')).rejects.toMatchObject({ status: 403 });
   }
+});
+
+it('uses each current member session for online duration, not accumulated same-name history', () => {
+  const room = DEFAULT_SPACE_INFO(1, true);
+  room.participants.first = { ...structuredClone(DEFAULT_PARTICIPANT_SETTINGS),
+    name: 'Alice', online: true, startAt: 1_000 };
+  room.participants.second = { ...structuredClone(DEFAULT_PARTICIPANT_SETTINGS),
+    name: 'Alice', online: true, startAt: 2_000 };
+  room.participants.offline = { ...structuredClone(DEFAULT_PARTICIPANT_SETTINGS),
+    name: 'Alice', online: false, startAt: 100 };
+  const result = dashboardSnapshot({ test: room }, { test: {
+    space: [], participants: { Alice: [{ start: 1, end: 100 * 3600_000 }] },
+  } });
+  expect(result.spaces.test.participants.first.joinedAt).toBe(1_000);
+  expect(result.spaces.test.participants.second.joinedAt).toBe(2_000);
+  expect(result.spaces.test.participants.offline.joinedAt).toBeUndefined();
 });
 
 it('reads all 200 heartbeat records through authorization and the real handler without a token', async () => {

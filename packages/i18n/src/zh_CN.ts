@@ -65,6 +65,8 @@ export default {
     manage_permissions: '管理访客加入权限',
   },
   legal: {
+    consent_title: '服务协议与隐私政策',
+    consent_message: '是否同意《服务协议》和《隐私政策》并继续？',
     privacy: '隐私协议',
     terms: '用户协议',
     accept_prefix: '我已阅读并同意',
@@ -216,7 +218,7 @@ export default {
   },
   native_prejoin: {
     device_error: '无法打开设备，请检查系统权限；iOS 模拟器请使用真机测试摄像头。',
-    local_only: '设备仅供本地预览；所有参会者均可在加入会议后主动开启设备。',
+    local_only: '设备仅供本地预览；入会后所有人可开麦，摄像头和屏幕共享需登录。',
     blur_unavailable: 'App 暂不支持视频虚化。',
     joining: '正在加入会议…',
   },
@@ -291,6 +293,8 @@ export default {
     browse: '上下滑动浏览 Space',
   },
   native_settings: {
+    background_audio: '会议正在进行，后台保持语音连接。',
+    media_login_required: '登录后可开启摄像头和共享屏幕。访客可使用语音并观看其他人的视频和共享。',
     owner_leave_confirm: '你是当前会议的主持人。确认离开并停止当前会议中的媒体发布？',
     video_preferences_hint:
       '这些偏好可保存到服务端。App 暂未实现视频虚化、虚拟背景/角色和屏幕共享音频，保存不会改变当前采集效果。',
@@ -314,7 +318,7 @@ export default {
     unavailable: '当前 App 会话尚未开放此项能力，请在 Web 端设置。',
     unknown: '尚未读取',
     guest: '访客',
-    media_hint: '所有参会者均可主动开启麦克风、摄像头和屏幕共享。系统权限与采集由本人确认。',
+    media_hint: '所有参会者均可主动开麦；开启摄像头或共享屏幕需登录。系统采集由本人确认。',
     media_server_outdated: '当前会议服务仍要求主持人邀请，请联系部署管理员更新 API 服务后重试。',
     storage_error: '语言设置未能保存，请重新选择后重试。',
     preview: '预览',
@@ -1624,6 +1628,7 @@ export default {
     },
     log: {
       admin_required: '查看记录无需管理员令牌。清空记录需要管理员验证；验证后请再次点击清空。',
+      stale: '超过 15 分钟没有新的心跳日志；刷新页面不会执行清理，请检查 API 后台任务。最后记录：',
       request_failed: '日志或清理记录请求失败，请检查服务连接后刷新重试。',
       title: '心跳日志',
       cleanup_title: '今日清理记录',

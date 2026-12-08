@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountModel } from './useAccount';
 
-export function useAuthForm(account: AccountModel) {
+export function useAuthForm(account: AccountModel, confirmConsent: () => Promise<boolean> = async () => false) {
+  const [confirming, setConfirming] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [email, setEmailValue] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -38,8 +41,8 @@ export function useAuthForm(account: AccountModel) {
     }
     return false;
   };
-  const sendCode = async () => {
-    if (account.screen === 'register' && consentRequired()) return;
+  const sendCode = async (consented = false) => {
+    if (account.screen === 'register' && !consented && consentRequired()) return;
     if (flight.current || account.busy || Date.now() < retryAt || !validEmail()) return;
     if (account.screen === 'register' && password.length < 8) {
       setInvalid('account_auth.password_short');
@@ -62,9 +65,23 @@ export function useAuthForm(account: AccountModel) {
       flight.current = false;
     }
   };
-  const submit = async () => {
-    if (account.screen === 'forgot') return sendCode();
-    if (consentRequired()) return;
+  const submit = async (consented = false): Promise<void> => {
+    if (flight.current || account.busy) return;
+    if (account.screen === 'register' && !accepted && !consented) {
+      flight.current = true;
+      setConfirming(true);
+      let agree = false;
+      try { agree = await confirmConsent(); }
+      finally { flight.current = false; if (mounted.current) setConfirming(false); }
+      if (!mounted.current) return;
+      if (!agree) { setInvalid('legal.accept_required'); return; }
+      setAccepted(true);
+      setInvalid(undefined);
+      return submit(true);
+    }
+    if (account.screen === 'forgot' || (account.screen === 'register' && !code.trim()))
+      return sendCode(consented);
+    if (!consented && consentRequired()) return;
     if (flight.current || account.busy || !validEmail()) return;
     if (password.length < (account.screen === 'login' ? 1 : 8)) {
       setInvalid('account_auth.password_short');
@@ -95,6 +112,7 @@ export function useAuthForm(account: AccountModel) {
     }
   };
   return {
+    confirming,
     email,
     setEmail: (value: string) => {
       setEmailValue(value);
