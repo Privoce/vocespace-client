@@ -1,0 +1,22 @@
+diff --git a/ios/RCTWebRTC/SocketConnection.m b/ios/RCTWebRTC/SocketConnection.m
+index 805986d1a04cb0b14154be1322a20965828ea321..655b783f9141db402d3f2a3ffb8d857797404844 100644
+--- a/ios/RCTWebRTC/SocketConnection.m
++++ b/ios/RCTWebRTC/SocketConnection.m
+@@ -75,7 +75,16 @@
+ }
+ 
+ - (void)close {
+-    [self performSelector:@selector(unscheduleStreams) onThread:self.networkThread withObject:nil waitUntilDone:true];
++    // The network thread only starts after the broadcast extension connects.
++    // Dismissing the picker before broadcasting must not wait on an unstarted thread:
++    // that deadlocks WebRTC's serial queue and all subsequent capture requests.
++    if (self.networkThread.isExecuting) {
++        if ([NSThread currentThread] == self.networkThread) {
++            [self unscheduleStreams];
++        } else {
++            [self performSelector:@selector(unscheduleStreams) onThread:self.networkThread withObject:nil waitUntilDone:true];
++        }
++    }
+ 
+     self.inputStream.delegate = nil;
+     self.outputStream.delegate = nil;

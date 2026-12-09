@@ -46,3 +46,36 @@ it('stops a track that ended between confirmation and publishing', async () => {
   expect(f.ports.publish).not.toHaveBeenCalled();
   expect(f.track.stop).toHaveBeenCalledOnce();
 });
+
+it('clears media busy after cancellation and permits the next confirmed sharing attempt', async () => {
+  const { createMediaController } = await import('../src/conference/media-controller');
+  const first = fixture();
+  const second = fixture();
+  let sharing = false;
+  let attempt = 0;
+  second.ports.publish.mockImplementation(async () => { sharing = true; });
+  const controller = createMediaController({
+    status: async () => ({ sources: ['screen'], invitations: [] }),
+    authorize: async () => ({ sources: ['screen'], invitations: [] }),
+    enabled: (device) => device === 'screen' && sharing,
+    capture: async (device, enabled) => {
+      if (device !== 'screen') return;
+      if (!enabled) { sharing = false; return; }
+      await publishConfirmedScreen(attempt++ === 0 ? first.ports : second.ports);
+    },
+  });
+  const cancelled = controller.toggle('screen');
+  await vi.waitFor(() => expect(first.ports.showPicker).toHaveBeenCalled());
+  expect(controller.getSnapshot().busy).toBe('screen');
+  first.confirm(false);
+  await cancelled;
+  expect(controller.getSnapshot()).toMatchObject({ busy: undefined, screen: false });
+  expect(first.ports.publish).not.toHaveBeenCalled();
+  const retried = controller.toggle('screen');
+  await vi.waitFor(() => expect(second.ports.showPicker).toHaveBeenCalled());
+  second.confirm(true);
+  await retried;
+  expect(controller.getSnapshot()).toMatchObject({ busy: undefined, screen: true });
+  expect(first.track.stop).toHaveBeenCalledOnce();
+  expect(second.track.stop).not.toHaveBeenCalled();
+});

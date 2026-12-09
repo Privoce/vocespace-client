@@ -78,7 +78,8 @@
     },
     "patchedDependencies": {
       "@ant-design/react-native@5.4.3": "patches/@ant-design__react-native@5.4.3.patch",
-      "@expo/cli@55.0.36": "patches/@expo__cli@55.0.36.patch"
+      "@expo/cli@55.0.36": "patches/@expo__cli@55.0.36.patch",
+      "@livekit/react-native-webrtc@144.2.0": "patches/@livekit__react-native-webrtc@144.2.0.patch"
     }
   }
 }

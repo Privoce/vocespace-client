@@ -135,3 +135,5 @@ apps/web/public/license/
 
 !/tests/space-heartbeat.test.ts
 !/tests/heartbeat-worker.test.ts
+
+!/scripts/tests/ios-screen-socket.test.mjs

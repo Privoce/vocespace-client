@@ -15,6 +15,10 @@ patchedDependencies:
     hash: 325480e33ac16f5240b0aab732e36e9197ee1db54da6508d52ef1dffeee84222
     path: patches/@expo__cli@55.0.36.patch
 
+  '@livekit/react-native-webrtc@144.2.0':
+    hash: 96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19
+    path: patches/@livekit__react-native-webrtc@144.2.0.patch
+
 importers:
 
   .:
@@ -130,13 +134,13 @@ importers:
         version: 14.0.0(expo@55.0.31)
       '@livekit/react-native':
         specifier: 3.0.0
-        version: 3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)
+        version: 3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)
       '@livekit/react-native-expo-plugin':
         specifier: 1.0.3
-        version: 1.0.3(@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1))(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)
+        version: 1.0.3(@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1))(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)
       '@livekit/react-native-webrtc':
         specifier: 144.2.0
-        version: 144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
+        version: 144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
       '@react-native-async-storage/async-storage':
         specifier: 2.2.0
         version: 2.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
@@ -11280,14 +11284,14 @@ snapshots:
     dependencies:
       '@bufbuild/protobuf': 1.10.0
 
-  '@livekit/react-native-expo-plugin@1.0.3(@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1))(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)':
+  '@livekit/react-native-expo-plugin@1.0.3(@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1))(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)':
     dependencies:
-      '@livekit/react-native': 3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)
+      '@livekit/react-native': 3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)
       expo: 55.0.31(@babel/core@7.29.7)(@expo/dom-webview@55.0.6)(react-dom@19.2.0(react@19.2.0))(react-native-webview@13.16.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native-worklets@0.7.4(@babel/core@7.29.7)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(typescript@5.9.2)
       react: 19.2.0
       react-native: 0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)
 
-  '@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))':
+  '@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))':
     dependencies:
       base64-js: 1.5.1
       debug: 4.3.4
@@ -11295,11 +11299,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)':
+  '@livekit/react-native@3.0.0(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(tslib@2.8.1)':
     dependencies:
       '@livekit/components-react': 2.9.24(@livekit/krisp-noise-filter@0.2.16(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(tslib@2.8.1)
       '@livekit/mutex': 1.1.1
-      '@livekit/react-native-webrtc': 144.2.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
+      '@livekit/react-native-webrtc': 144.2.0(patch_hash=96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
       array.prototype.at: 1.2.0
       base64-js: 1.5.1
       events: 3.3.0

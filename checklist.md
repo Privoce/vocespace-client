@@ -2,6 +2,13 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## 双端 1.0.1 (6) 封闭测试包（2026-12-08）
+
+- [x] 基于 `00ba757` 及未提交的双端构建号修改，共享执行 Mobile/UI 类型、架构边界和 283 项测试，全部通过；两端成品 API 均为 `https://vocespace.com`。
+- [x] [TestFlight IPA](build/mobile-20261208-204939/ios/export/VoceSpace.ipa)：主应用 / 广播扩展均为 1.0.1 (6)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit 和内置 JS 已核验。[归档、日志及校验和](build/mobile-20261208-204939/ios/)。
+- [x] [Google Play AAB](build/mobile-20261208-204939/android/VoceSpace-1.0.1-6.aab)：`com.vocespace`、versionCode 6、target SDK 36；原上传证书、bundletool、内置 JS、派生 APK 的 16 KB ZIP 对齐及 20 个 ARM64 库 ELF 对齐已核验。[日志及校验和](build/mobile-20261208-204939/android/)。
+- [ ] 未上传、分发或安装；iOS 启动、屏幕共享及 Android 16 KB 真机运行仍待验收。
+
 ## iOS 1.0.1 (5) TestFlight 封闭测试包（2026-12-04 启动构建）
 
 - [x] 基于 `49ef755` 及未提交的 iOS 构建号修改，导出 [TestFlight IPA](build/mobile-20261204-235541/ios/export/VoceSpace.ipa)。[归档、日志与 SHA256SUMS](build/mobile-20261204-235541/ios/)。
@@ -1020,3 +1027,9 @@
 - [x] 日志响应禁止缓存，Dashboard 超过 15 分钟无新日志提示并显示完整日期，刷新不假装触发清理。
 - [x] 67 个文件 / 283 项测试、全项目/API 类型、边界、API 构建及部署检查通过；详见 docs/dashboard-heartbeat-2026-12-07.md 补充章节。
 - [ ] 生产 worker 与更新后心跳回归，仍未部署。
+
+## 2026-12-09 iOS 取消共享后再次点击卡住
+
+- [x] 复现 WebRTC iOS socket 清理等待未启动线程的死锁；以 pnpm 补丁修复，保留首帧确认后发布行为。
+- [x] 实际 Objective-C 依赖回归：旧实现超时，补丁后连续取消 20 次再连接/关闭通过；JS 取消后重试回归及完整 284 项测试通过，Mobile 类型、边界和 iPhoneOS arm64 语法检查通过。
+- [ ] 新 IPA 构建、分发及 iOS 真机 ReplayKit 取消→重试验收；现有 1.0.1 (6) 包不含本次修复。见 docs/ios-screen-share-retry-2026-12-09.md。
