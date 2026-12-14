@@ -2,6 +2,18 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (8) TestFlight 封闭测试包（2026-12-10）
+
+- [x] 基于 `b759775`，含工作区未提交的欢迎页、登录流程、多语言及构建号修改，导出 [TestFlight IPA](build/mobile-20261210-223402/ios/export/VoceSpace.ipa)。[归档、日志及校验和](build/mobile-20261210-223402/ios/)。Android 构建号保持 6。
+- [x] Mobile/UI 类型、架构边界及 290 项测试通过。IPA 中主应用和广播扩展均为 1.0.1 (8)；分发签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 均已核验。
+- [ ] 未上传或分发；欢迎页、登录流程与屏幕共享仍待真机验收。
+
+## iOS 1.0.1 (7) TestFlight 封闭测试包（2026-12-09）
+
+- [x] 基于 `b759775` 及未提交的 iOS 构建号修改，本地导出 [TestFlight IPA](build/mobile-20261209-221824/ios/export/VoceSpace.ipa)。[归档、日志及 SHA256SUMS](build/mobile-20261209-221824/ios/)。Android 构建号保持 6。
+- [x] Mobile/UI 类型、架构边界及 284 项测试通过；成品主应用与广播扩展均为 1.0.1 (7)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 均已核验。
+- [ ] 未上传或分发，真机启动及屏幕共享仍待验收。
+
 ## 双端 1.0.1 (6) 封闭测试包（2026-12-08）
 
 - [x] 基于 `00ba757` 及未提交的双端构建号修改，共享执行 Mobile/UI 类型、架构边界和 283 项测试，全部通过；两端成品 API 均为 `https://vocespace.com`。
@@ -1033,3 +1045,16 @@
 - [x] 复现 WebRTC iOS socket 清理等待未启动线程的死锁；以 pnpm 补丁修复，保留首帧确认后发布行为。
 - [x] 实际 Objective-C 依赖回归：旧实现超时，补丁后连续取消 20 次再连接/关闭通过；JS 取消后重试回归及完整 284 项测试通过，Mobile 类型、边界和 iPhoneOS arm64 语法检查通过。
 - [ ] 新 IPA 构建、分发及 iOS 真机 ReplayKit 取消→重试验收；现有 1.0.1 (6) 包不含本次修复。见 docs/ios-screen-share-retry-2026-12-09.md。
+
+## 2026-12-10 Mobile 登录与注册流程调整
+
+- [x] 新增未登录欢迎页，按参考调整导航、卡片及胶囊按钮，保留 VoceSpace Logo 和主题；加入会议连接现有手动入会入口。
+- [x] 注册拆分信息/验证码两步；登录和注册主按钮可点击，协议未勾选弹窗确认后自动勾选并继续，保留恢复密码、重发与防重复提交。
+- [x] 67 个文件 / 288 项测试、Mobile/全项目类型及边界检查通过；实现说明见 docs/mobile-auth-flow-2026-12-10.md。
+- [ ] 新包与真机视觉、键盘和完整登录/注册联调。Google 保留现有未接入提示，本次不含 OAuth 接入。
+
+### 2026-12-10 登录页截图反馈
+
+- [x] 欢迎页背景 #181819，卡片点击/上滑动画展开，动态高度最多 50%；返回箭头、独立深色胶囊入口及协议居中。
+- [x] 13 项认证回归、Mobile/全项目类型及导入边界检查通过。
+- [ ] 真机动画/小屏/横屏视觉回归，未打新包。

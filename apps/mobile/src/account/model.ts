@@ -1,1 +1,1 @@
-export type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+export type AuthMode = 'welcome' | 'login' | 'register' | 'forgot' | 'reset';

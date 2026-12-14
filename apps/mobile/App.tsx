@@ -41,7 +41,7 @@ export function MobileShell() {
   // Keep the connection owner above Ant Design's selected Tab pane.
   const conference = useConference(account);
   useAnalyticsPage(!account.ready ? undefined : account.screen
-    ? account.screen === 'reset' ? 'reset_password' : account.screen === 'forgot' ? 'forgot_password' : account.screen
+    ? account.screen === 'welcome' ? undefined : account.screen === 'reset' ? 'reset_password' : account.screen === 'forgot' ? 'forgot_password' : account.screen
     : conference.state.phase === 'joined' ? 'conference' : tab === 'meetings' ? undefined : tab,
     true, account.screen ? 5 : 0);
   const nickname = account.signedIn
@@ -58,7 +58,7 @@ export function MobileShell() {
     setTab(next);
   };
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={account.screen ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
       <KeyboardAvoidingView
         style={styles.content}
@@ -72,7 +72,7 @@ export function MobileShell() {
               account={account}
               onBrowse={() => {
                 account.browse();
-                setTab('meetings');
+                setTab('home');
               }}
             />
           ) : (

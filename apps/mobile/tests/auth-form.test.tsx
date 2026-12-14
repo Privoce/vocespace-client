@@ -143,7 +143,7 @@ it('requires explicit consent for login, registration and registration email, bu
     await hook.result.current.submit();
   });
   expect(account.authenticate).toHaveBeenCalledOnce();
-  act(() => hook.result.current.setAccepted(false));
+  act(() => { hook.result.current.setAccepted(false); hook.result.current.setPassword('new-password'); });
   account.screen = 'forgot';
   hook.rerender();
   await act(async () => {
@@ -182,4 +182,107 @@ it('cancelled consent does not check the agreement or send mail; duplicate taps 
   expect(confirm).toHaveBeenCalledOnce();
   expect(hook.result.current.accepted).toBe(false);
   expect(account.sendRegistrationCode).not.toHaveBeenCalled();
+});
+
+it('stays on details after delivery failure and preserves cooldown when returning from verification', async () => {
+  const account = model();
+  vi.mocked(account.sendRegistrationCode).mockResolvedValueOnce(false).mockResolvedValue(true);
+  const hook = renderHook(() => useAuthForm(account));
+  act(() => {
+    hook.result.current.setEmail('person@example.test');
+    hook.result.current.setPassword('password');
+    hook.result.current.setAccepted(true);
+  });
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.registrationStep).toBe('details');
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.registrationStep).toBe('code');
+  const sends = vi.mocked(account.sendRegistrationCode).mock.calls.length;
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.invalid).toBe('account_auth.invalid_code');
+  expect(account.sendRegistrationCode).toHaveBeenCalledTimes(sends);
+  act(() => hook.result.current.editRegistration());
+  expect(hook.result.current.registrationStep).toBe('details');
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.registrationStep).toBe('code');
+  expect(account.sendRegistrationCode).toHaveBeenCalledTimes(sends);
+  expect(hook.result.current.seconds).toBeGreaterThan(0);
+});
+it('returns to details and clears registration proof when email changes', async () => {
+  const account = model();
+  const hook = renderHook(() => useAuthForm(account));
+  act(() => {
+    hook.result.current.setEmail('person@example.test');
+    hook.result.current.setPassword('password');
+    hook.result.current.setAccepted(true);
+  });
+  await act(async () => { await hook.result.current.submit(); });
+  act(() => { hook.result.current.setCode('123456'); hook.result.current.setEmail('another@example.test'); });
+  expect(hook.result.current.registrationStep).toBe('details');
+  expect(hook.result.current.registrationSent).toBe(false);
+  expect(hook.result.current.code).toBe('');
+});
+
+it('validates recovery details before sending and preserves the password after delivery failure', async () => {
+  const account = model();
+  account.screen = 'forgot';
+  vi.mocked(account.forgot).mockResolvedValue(false);
+  const hook = renderHook(() => useAuthForm(account));
+  act(() => hook.result.current.setEmail('person@example.test'));
+  await act(async () => { await hook.result.current.submit(); });
+  expect(account.forgot).not.toHaveBeenCalled();
+  expect(hook.result.current.invalid).toBe('account_auth.password_short');
+  act(() => hook.result.current.setPassword('new-password'));
+  await act(async () => { await hook.result.current.submit(); });
+  expect(account.forgot).toHaveBeenCalledWith('person@example.test', false);
+  expect(hook.result.current.seconds).toBe(0);
+  expect(hook.result.current.password).toBe('new-password');
+  expect(account.resetPassword).not.toHaveBeenCalled();
+});
+it('retains recovery details across verification failure and back navigation without resending', async () => {
+  const account = model();
+  account.screen = 'forgot';
+  vi.mocked(account.open).mockImplementation((mode) => { account.screen = mode; });
+  vi.mocked(account.forgot).mockImplementation(async () => { account.screen = 'reset'; return true; });
+  const hook = renderHook(() => useAuthForm(account));
+  act(() => { hook.result.current.setEmail('Person@Example.test'); hook.result.current.setPassword('new-password'); });
+  await act(async () => { await hook.result.current.submit(); });
+  expect(account.screen).toBe('reset');
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.invalid).toBe('account_auth.invalid_code');
+  expect(account.resetPassword).not.toHaveBeenCalled();
+  act(() => hook.result.current.editRecovery());
+  expect(account.screen).toBe('forgot');
+  expect(hook.result.current.password).toBe('new-password');
+  await act(async () => { await hook.result.current.submit(); });
+  hook.rerender();
+  expect(account.screen).toBe('reset');
+  expect(account.forgot).toHaveBeenCalledOnce();
+  expect(hook.result.current.seconds).toBeGreaterThan(0);
+  vi.mocked(account.resetPassword).mockResolvedValueOnce(false).mockResolvedValue(true);
+  act(() => hook.result.current.setCode('123456'));
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.password).toBe('new-password');
+  expect(hook.result.current.code).toBe('123456');
+  await act(async () => { await hook.result.current.submit(); });
+  expect(account.resetPassword).toHaveBeenLastCalledWith('person@example.test', '123456', 'new-password');
+  expect(hook.result.current.password).toBe('');
+  expect(hook.result.current.code).toBe('');
+});
+it('invalidates recovery verification on email change and clears the password when leaving', async () => {
+  const account = model();
+  account.screen = 'forgot';
+  vi.mocked(account.open).mockImplementation((mode) => { account.screen = mode; });
+  const hook = renderHook(() => useAuthForm(account));
+  act(() => { hook.result.current.setEmail('person@example.test'); hook.result.current.setPassword('new-password'); });
+  await act(async () => { await hook.result.current.submit(); });
+  act(() => { hook.result.current.setEmail('other@example.test'); hook.result.current.setCode('123456'); });
+  account.screen = 'reset';
+  hook.rerender();
+  await act(async () => { await hook.result.current.submit(); });
+  expect(hook.result.current.invalid).toBe('account_auth.send_code_first');
+  expect(account.resetPassword).not.toHaveBeenCalled();
+  act(() => hook.result.current.open('login'));
+  expect(hook.result.current.password).toBe('');
+  expect(hook.result.current.code).toBe('');
 });

@@ -1,17 +1,21 @@
+import { WelcomeScreen } from './WelcomeScreen';
 import Checkbox from '@ant-design/react-native/lib/checkbox';
-import { useLegalNavigation } from '../legal/hooks/useLegalNavigation';
 import * as React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLegalNavigation } from '../legal/hooks/useLegalNavigation';
 import { SvgResource } from '../ui/SvgResource';
-import { MailOutlined } from '../ui/MailOutlined';
 import { CodeInput } from '../account/CodeInput';
 import { useAuthForm } from '../account/hooks/useAuthForm';
 import type { AccountModel } from '../account/hooks/useAccount';
 import { accountColors as c, accountStyles as s } from '../account/styles';
 import { useI18n } from '../i18n';
-import { IconOutline, Input, PrimaryButton, Switch } from '../ui/controls';
+import { IconOutline, Input, PrimaryButton } from '../ui/controls';
+
 export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBrowse: () => void }) {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  const openLegal = useLegalNavigation();
   const m = useAuthForm(account, () => new Promise<boolean>((resolve) => {
     Alert.alert(t('legal.consent_title'), t('legal.consent_message'), [
       { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
@@ -19,323 +23,134 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
     ], { cancelable: true, onDismiss: () => resolve(false) });
   }));
   const busy = account.busy || m.confirming;
-  const openLegal = useLegalNavigation();
   const [visible, setVisible] = React.useState(false);
   const text = (key: string) => t(`native_account.${key}`);
   const auth = (key: string) => t(`account_auth.${key}`);
-  const recovery = account.screen === 'forgot' || account.screen === 'reset';
-  const reset = account.screen === 'reset';
+  const flow = (key: string) => t(`native_auth_flow.${key}`);
   const register = account.screen === 'register';
-  const resendLabel =
-    m.seconds > 0 || m.registrationSent || reset ? auth('resend_code') : auth('send_code');
-  const notice = (title: string, message = 'not_connected') =>
-    Alert.alert(text(title), text(message));
+  const verification = register && m.registrationStep === 'code';
+  const reset = account.screen === 'reset';
+  const recovery = reset || account.screen === 'forgot';
+  const open = (mode: Parameters<AccountModel['open']>[0]) => { setVisible(false); m.open(mode); };
+  const legal = (
+    <View style={styles.legal}>
+      <Checkbox checked={m.accepted} disabled={busy}
+        onChange={(event) => m.setAccepted(event.target.checked)}
+        accessibilityLabel={t('legal.accept_label')} />
+      <Text style={styles.terms}>
+        {t('legal.accept_prefix')}{' '}
+        <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={s.link}>{t('legal.terms')}</Text>
+        {' '}{text('and')}{' '}
+        <Text accessibilityRole="link" onPress={() => openLegal('privacy')} style={s.link}>{t('legal.privacy')}</Text>
+      </Text>
+    </View>
+  );
+  if (account.screen === 'welcome') return <WelcomeScreen onOpen={open} onBrowse={onBrowse} />;
+  const title = verification || reset ? flow('verify_email') :
+    recovery ? auth('reset_password') : text(register ? 'register' : 'login');
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.brand}>
-        <View style={styles.logo} accessibilityLabel="VoceSpace">
-          <SvgResource type="logo2" width="100%" height={64} />
-        </View>
-        <Text style={[s.muted, { marginTop: 8 }]}>{text('brand_tagline')}</Text>
-        <Text style={s.muted}>{text('brand_motto')}</Text>
+    <View style={s.screen}>
+      <View style={styles.nav}>
+        <Pressable accessibilityRole="button" accessibilityLabel={flow('back')} disabled={busy} style={styles.navSide}
+          onPress={() => verification ? m.editRegistration() : reset ? m.editRecovery() : open(recovery ? 'login' : 'welcome')}>
+          <IconOutline name="left" size={24} color={c.accent} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.navTitle}>{title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={flow('more')} disabled={busy}
+          style={styles.navSide} onPress={() => Alert.alert(flow('more'), undefined, [
+            { text: t('legal.terms'), onPress: () => openLegal('terms') },
+            { text: t('legal.privacy'), onPress: () => openLegal('privacy') },
+            { text: t('common.cancel'), style: 'cancel' },
+          ])}>
+          <IconOutline name="ellipsis" size={24} color={c.accent} />
+        </Pressable>
       </View>
-      <View style={styles.form}>
-        {recovery ? (
-          <>
-            <View style={s.row}>
-              <IconOutline name="lock" size={26} color={c.accent} />
-              <View>
-                <Text style={s.title}>{reset ? auth('reset_password') : text('forgot')}</Text>
-                <Text style={[s.muted, { fontSize: 10, letterSpacing: 2 }]}>RESET PASSWORD</Text>
-              </View>
-            </View>
-            <Text style={s.muted}>{auth(reset ? 'reset_code_hint' : 'forgot_code_hint')}</Text>
-          </>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Text style={styles.section}>{verification || reset ? flow('verify_email') : flow('email_heading')}</Text>
+        {verification || reset ? (
+          <View style={styles.codeCard}>
+            <Text style={s.text}>{m.email.trim()}</Text>
+            <Text style={s.muted}>{reset ? flow('reset_verify_hint') : auth('registration_code_hint')}</Text>
+            <CodeInput value={m.code} onChange={m.setCode} label={auth('code_label')} disabled={busy} />
+          </View>
         ) : (
-          <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-            <View style={styles.tabs}>
-              {(['login', 'register'] as const).map((mode) => (
-                <Pressable
-                  key={mode}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: account.screen === mode }}
-                  disabled={busy}
-                  onPress={() => m.open(mode)}
-                  style={[styles.tab, account.screen === mode && { backgroundColor: c.accent }]}
-                >
-                  <Text
-                    style={{ fontSize: 16, color: account.screen === mode ? '#142128' : c.muted }}
-                  >
-                    {text(mode)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={{ color: c.muted, fontSize: 11 }}>{text('email_register')}</Text>
+          <View style={[styles.inputCard, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}>
+            <Input accessibilityLabel={text('email')} placeholder="user@example.com"
+              prefix={<Text style={styles.fieldLabel}>{text('email')}</Text>}
+              value={m.email} onChangeText={m.setEmail} keyboardType="email-address"
+              autoCapitalize="none" autoCorrect={false} textContentType="username"
+              editable={!busy} style={styles.input} />
           </View>
         )}
-        {reset ? (
-          <Text style={s.muted}>{m.email}</Text>
-        ) : (
-          <Input
-            accessibilityLabel={text('email')}
-            placeholder="voce@gmail.com"
-            prefix={<MailOutlined size={20} color={c.muted} />}
-            value={m.email}
-            onChangeText={m.setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            textContentType="username"
-            editable={!busy}
-            style={styles.input}
-          />
-        )}
-        {reset && (
-          <>
-            <Text style={s.text}>{auth('code_label')}</Text>
-            <CodeInput
-              value={m.code}
-              onChange={m.setCode}
-              label={auth('code_label')}
-              disabled={busy}
-            />
-          </>
-        )}
-        {account.screen !== 'forgot' && (
-          <>
-            {reset && <Text style={s.text}>{auth('new_password')}</Text>}
-            <Input
-              accessibilityLabel={reset ? auth('new_password') : text('password')}
-              placeholder={reset ? auth('new_password') : text('password')}
-              prefix={<IconOutline name="lock" size={20} color={c.muted} />}
-              value={m.password}
-              onChangeText={m.setPassword}
-              secureTextEntry={!visible}
-              autoCapitalize="none"
-              autoCorrect={false}
-              textContentType={register || reset ? 'newPassword' : 'password'}
-              editable={!busy && !(register && m.registrationSent)}
-              style={styles.input}
-              suffix={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={auth(visible ? 'hide_password' : 'show_password')}
-                  onPress={() => setVisible(!visible)}
-                >
-                  <IconOutline name={visible ? 'eye-invisible' : 'eye'} size={20} color={c.muted} />
-                </Pressable>
-              }
-              onSubmitEditing={() => {
-                void m.submit();
-              }}
-            />
-          </>
-        )}
-        {register && (
-          <>
-            <Text style={s.text}>{auth('code_label')}</Text>
-            <CodeInput
-              value={m.code}
-              onChange={m.setCode}
-              label={auth('code_label')}
-              disabled={busy}
-            />
-            {m.registrationSent && <Text style={s.muted}>{auth('registration_code_hint')}</Text>}
-          </>
-        )}
-        {reset && (
-          <PrimaryButton
-            type="ghost"
-            disabled={busy || m.seconds > 0}
-            onPress={() => {
-              void m.sendCode();
-            }}
-          >
-            {resendLabel}
-            {m.seconds > 0 ? ` (${m.seconds}s)` : ''}
-          </PrimaryButton>
-        )}
-        {!recovery && (
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <View style={[s.row, { gap: 6 }]}>
-              <Switch
-                accessibilityLabel={text('remember')}
-                checked={m.remember}
-                onChange={m.setRemember}
-                disabled={busy}
-              />
-              <Text style={s.muted}>{text('remember')}</Text>
-            </View>
-            {!register && (
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => m.open('forgot')}
-              >
-                <Text style={s.link}>{text('forgot')}</Text>
-              </Pressable>
-            )}
+        {!verification && !reset && (
+          <View style={[styles.inputCard, styles.passwordCard]}>
+            <Input accessibilityLabel={recovery ? auth('new_password') : text('password')}
+              placeholder={flow('required')}
+              prefix={<Text style={styles.fieldLabel}>{recovery ? flow('new_password_label') : text('password')}</Text>}
+              value={m.password} onChangeText={m.setPassword} secureTextEntry={!visible}
+              autoCapitalize="none" autoCorrect={false} textContentType={register || recovery ? 'newPassword' : 'password'}
+              editable={!busy && !(register && m.registrationSent)} style={styles.input}
+              suffix={<Pressable accessibilityRole="button"
+                accessibilityLabel={auth(visible ? 'hide_password' : 'show_password')} onPress={() => setVisible(!visible)}>
+                <IconOutline name={visible ? 'eye-invisible' : 'eye'} size={20} color={c.muted} />
+              </Pressable>}
+              onSubmitEditing={() => { void m.submit(); }} />
           </View>
         )}
-        {!recovery && (
-          <View style={[s.row, { alignItems: 'flex-start', gap: 4 }]}>
-            <Checkbox
-              checked={m.accepted}
-              onChange={(event) => m.setAccepted(event.target.checked)}
-              disabled={busy}
-              accessibilityLabel={t('legal.accept_label')}
-            />
-            <Text style={[styles.terms, { flex: 1, textAlign: 'left' }]}>
-              {t('legal.accept_prefix')}{' '}
-              <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={s.link}>
-                {t('legal.terms')}
-              </Text>{' '}
-              {text('and')}{' '}
-              <Text accessibilityRole="link" onPress={() => openLegal('privacy')} style={s.link}>
-                {t('legal.privacy')}
-              </Text>
-            </Text>
-          </View>
-        )}
-        {(m.invalid || account.error) && (
-          <Text accessibilityRole="alert" style={{ color: '#FF6B82', fontSize: 12 }}>
-            {t(m.invalid || account.error!)}
-          </Text>
-        )}
-        {account.message && (
-          <Text accessibilityRole="alert" style={s.link}>
-            {t(account.message)}
-          </Text>
-        )}
-        <PrimaryButton
-          loading={busy}
-          disabled={
-            !account.ready ||
-            busy ||
-            (!recovery && !register && !m.accepted) ||
-            ((account.screen === 'forgot' || (register && !m.code.trim())) && m.seconds > 0)
-          }
-          style={s.button}
-          onPress={() => {
-            void m.submit();
-          }}
-        >
-          {reset
-            ? auth('save_reset')
-            : account.screen === 'forgot'
-              ? `${resendLabel}${m.seconds > 0 ? ` (${m.seconds}s)` : ''}`
-              : register && !m.code.trim()
-                ? `${auth('send_code')}${m.seconds > 0 ? ` (${m.seconds}s)` : ''}`
-                : text(register ? 'register' : 'login')}
+        {account.screen === 'forgot' && <Text style={s.muted}>{flow('reset_details_hint')}</Text>}
+        {(m.invalid || account.error) && <Text accessibilityRole="alert" style={styles.error}>{t(m.invalid || account.error!)}</Text>}
+        {account.message && <Text accessibilityRole="alert" style={s.link}>{t(account.message)}</Text>}
+        <PrimaryButton loading={busy} disabled={busy || !account.ready} style={styles.primary}
+          onPress={() => { void m.submit(); }}>
+          {verification ? flow('finish_registration') : reset ? flow('finish_reset') :
+            recovery ? auth('reset_password') : text(register ? 'register' : 'login')}
         </PrimaryButton>
-        {recovery ? (
-          <>
-            <View style={[s.line, { marginVertical: 12 }]} />
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => m.open('login')}
-            >
-              <Text style={[s.link, { textAlign: 'center' }]}>{auth('back_login')} →</Text>
-            </Pressable>
-            {reset && (
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => m.open('forgot')}
-              >
-                <Text style={[s.muted, { textAlign: 'center' }]}>{auth('change_email')}</Text>
-              </Pressable>
-            )}
-          </>
-        ) : (
-          <>
-            <View style={[s.row, { marginTop: 4 }]}>
-              <View style={s.line} />
-              <Text style={{ color: c.muted, fontSize: 11 }}>{text('alternative')}</Text>
-              <View style={s.line} />
+        {(verification || reset) && <PrimaryButton type="ghost" style={styles.primary}
+          disabled={busy || m.seconds > 0} onPress={() => { void m.sendCode(); }}>
+          {auth('resend_code')}{m.seconds > 0 ? ` (${m.seconds}s)` : ''}
+        </PrimaryButton>}
+        {!register && !recovery && <Pressable accessibilityRole="button" disabled={busy} onPress={() => open('forgot')}>
+          <Text style={s.link}>{text('forgot')}</Text>
+        </Pressable>}
+        {recovery ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => reset ? m.editRecovery() : open('login')}>
+          <Text style={s.link}>{auth(reset ? 'change_email' : 'back_login')}</Text>
+        </Pressable> : !verification && <>
+          <Text style={[styles.section, { marginTop: 28 }]}>{flow('other_methods')}</Text>
+          <PrimaryButton type="ghost" disabled={busy} style={{ ...styles.primary, ...styles.darkButton }}
+            onPress={() => Alert.alert(flow('google'), text('not_connected'))}>
+            <View style={styles.googleContent}>
+              <SvgResource type="google" svgSize={22} />
+              <Text style={styles.googleText}>{flow('google')}</Text>
             </View>
-            <View style={styles.socials}>
-              <View style={styles.socialItem}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Gmail"
-                  onPress={() => notice('email_register')}
-                  style={styles.social}
-                >
-                  <SvgResource type="google" svgSize={25} />
-                </Pressable>
-                <Text style={s.muted}>Gmail</Text>
-              </View>
-              <View style={styles.socialItem}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Email"
-                  onPress={() => m.open('register')}
-                  style={styles.social}
-                >
-                  <MailOutlined size={25} color={c.accent} />
-                </Pressable>
-                <Text style={s.muted}>Email</Text>
-              </View>
-            </View>
-          </>
-        )}
-      </View>
-      <View style={{ flex: 1 }} />
-      <PrimaryButton type="ghost" disabled={busy} style={styles.guest} onPress={onBrowse}>
-        <Text style={s.muted}>{text('guest_entry')}</Text>
-      </PrimaryButton>
-    </ScrollView>
+          </PrimaryButton>
+          <PrimaryButton type="ghost" disabled={busy} style={{ ...styles.primary, ...styles.darkButton }}
+            onPress={() => open(register ? 'login' : 'register')}>
+            {flow(register ? 'have_account' : 'create_account')}
+          </PrimaryButton>
+        </>}
+        <View style={styles.spacer} />
+        {!recovery && legal}
+      </ScrollView>
+    </View>
   );
 }
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, paddingHorizontal: 24, paddingVertical: 16, gap: 16 },
-  brand: { alignItems: 'center', gap: 6, marginTop: 12 },
-  logo: {
-    width: 280,
-    maxWidth: '100%',
-    height: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  form: {
-    marginTop: 6,
-    backgroundColor: '#282828',
-    padding: 20,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: c.line,
-    gap: 12,
-  },
-  tabs: { flexDirection: 'row', backgroundColor: '#202020', borderRadius: 4, padding: 3 },
-  tab: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 3 },
-  input: {
-    backgroundColor: '#202020',
-    borderColor: '#424242',
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    minHeight: 42,
-  },
-  socials: { flexDirection: 'row', justifyContent: 'space-around' },
-  socialItem: { alignItems: 'center', gap: 5 },
-  social: {
-    backgroundColor: '#202020',
-    borderWidth: 1,
-    borderColor: '#383838',
-    borderRadius: 5,
-    width: 46,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  terms: { fontSize: 11, color: c.muted, textAlign: 'center', lineHeight: 21 },
-  guest: { alignSelf: 'center', borderColor: c.line, minHeight: 36 },
+  nav: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.panel },
+  navSide: { minWidth: 64, minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  navTitle: { flex: 1, textAlign: 'center', color: c.text, fontSize: 17, fontWeight: '600' },
+  page: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 20, gap: 12 },
+  section: { color: c.muted, fontSize: 12, letterSpacing: 0.5 },
+  inputCard: { backgroundColor: c.panel, borderRadius: 12, overflow: 'hidden' },
+  passwordCard: { marginTop: -12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  input: { minHeight: 56, backgroundColor: c.panel, borderWidth: 0, paddingHorizontal: 16, borderRadius: 0 },
+  fieldLabel: { color: c.text, fontSize: 15, minWidth: 72, marginRight: 12 },
+  primary: { minHeight: 48, borderRadius: 24, marginTop: 4 },
+  darkButton: { backgroundColor: c.panel, borderWidth: 0 },
+  googleContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  googleText: { color: c.text, fontSize: 18 },
+  codeCard: { backgroundColor: c.panel, padding: 16, borderRadius: 12, gap: 16 },
+  spacer: { flex: 1, minHeight: 32 },
+  legal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', maxWidth: '100%', gap: 6 },
+  terms: { flexShrink: 1, fontSize: 12, color: c.muted, lineHeight: 22, textAlign: 'center' },
+  error: { color: '#FF6B82', fontSize: 13 },
 });

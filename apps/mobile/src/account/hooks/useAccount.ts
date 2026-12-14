@@ -35,7 +35,7 @@ export function useAccount() {
   const [client] = useState(configuredAccountClient);
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AccountUser>();
-  const [screen, setScreen] = useState<AuthMode | null>('login');
+  const [screen, setScreen] = useState<AuthMode | null>('welcome');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();

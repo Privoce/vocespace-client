@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AccountModel } from './useAccount';
 
 export function useAuthForm(account: AccountModel, confirmConsent: () => Promise<boolean> = async () => false) {
+  const [registrationStep, setRegistrationStep] = useState<'details' | 'code'>('details');
   const [confirming, setConfirming] = useState(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -11,12 +12,14 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
   const [accepted, setAccepted] = useState(false);
   const [remember, setRemember] = useState(true);
   const [invalid, setInvalid] = useState<string>();
+  const [recoveryEmail, setRecoveryEmail] = useState('');
   const [sentEmail, setSentEmail] = useState('');
   const [retryAt, setRetryAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const flight = useRef(false);
   const normalizedEmail = email.trim().toLowerCase();
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const recoverySent = recoveryEmail === normalizedEmail && !!recoveryEmail;
   const registrationSent = sentEmail === normalizedEmail && !!sentEmail;
   useEffect(() => {
     if (!retryAt) return;
@@ -43,8 +46,10 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
   };
   const sendCode = async (consented = false) => {
     if (account.screen === 'register' && !consented && consentRequired()) return;
-    if (flight.current || account.busy || Date.now() < retryAt || !validEmail()) return;
-    if (account.screen === 'register' && password.length < 8) {
+    if (flight.current || account.busy) return;
+    if (Date.now() < retryAt) { setInvalid('account_auth.rate_limited'); return; }
+    if (!validEmail()) return;
+    if (account.screen !== 'login' && password.length < 8) {
       setInvalid('account_auth.password_short');
       return;
     }
@@ -56,7 +61,8 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
         ? await account.sendRegistrationCode(normalizedEmail, password, registrationSent)
         : await account.forgot(normalizedEmail, account.screen === 'reset');
       if (ok) {
-        if (registration) setSentEmail(normalizedEmail);
+        if (registration) { setSentEmail(normalizedEmail); setRegistrationStep('code'); }
+        else setRecoveryEmail(normalizedEmail);
         setCode('');
         setNow(Date.now());
         setRetryAt(Date.now() + 60_000);
@@ -67,7 +73,7 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
   };
   const submit = async (consented = false): Promise<void> => {
     if (flight.current || account.busy) return;
-    if (account.screen === 'register' && !accepted && !consented) {
+    if ((account.screen === 'register' || account.screen === 'login') && !accepted && !consented) {
       flight.current = true;
       setConfirming(true);
       let agree = false;
@@ -79,7 +85,16 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
       setInvalid(undefined);
       return submit(true);
     }
-    if (account.screen === 'forgot' || (account.screen === 'register' && !code.trim()))
+    if (account.screen === 'register' && registrationStep === 'details' && registrationSent) {
+      setRegistrationStep('code');
+      return;
+    }
+    if (account.screen === 'forgot' && recoverySent && password.length >= 8) {
+      setInvalid(undefined);
+      account.open('reset');
+      return;
+    }
+    if (account.screen === 'forgot' || (account.screen === 'register' && registrationStep === 'details'))
       return sendCode(consented);
     if (!consented && consentRequired()) return;
     if (flight.current || account.busy || !validEmail()) return;
@@ -91,7 +106,7 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
       setInvalid('account_auth.invalid_code');
       return;
     }
-    if (account.screen === 'register' && !registrationSent) {
+    if ((account.screen === 'register' && !registrationSent) || (account.screen === 'reset' && !recoverySent)) {
       setInvalid('account_auth.send_code_first');
       return;
     }
@@ -106,18 +121,34 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
         setPassword('');
         setCode('');
         setSentEmail('');
+        setRecoveryEmail('');
       }
     } finally {
       flight.current = false;
     }
   };
   return {
+    editRecovery: () => {
+      if (account.busy || flight.current) return;
+      setInvalid(undefined);
+      setCode('');
+      account.open('forgot');
+    },
+    registrationStep,
+    editRegistration: () => {
+      if (account.busy || flight.current) return;
+      setRegistrationStep('details');
+      setCode('');
+      setInvalid(undefined);
+    },
     confirming,
     email,
     setEmail: (value: string) => {
+      setRegistrationStep('details');
       setEmailValue(value);
       setCode('');
       setSentEmail('');
+      setRecoveryEmail('');
     },
     password,
     setPassword,
@@ -137,10 +168,12 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
     registrationSent,
     open: (mode: Parameters<AccountModel['open']>[0]) => {
       if (account.busy || flight.current) return;
+      setRegistrationStep('details');
       setInvalid(undefined);
       setPassword('');
       setCode('');
       setSentEmail('');
+      setRecoveryEmail('');
       account.open(mode);
     },
   };
