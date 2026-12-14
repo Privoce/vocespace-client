@@ -1,0 +1,33 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { fullscreenLayout, landscapeShare } from '@vocespace/meeting-core';
+import { useFullscreenViewport } from '../apps/web/components/MeetingUI/useFullscreenViewport';
+afterEach(cleanup);
+it('fits wide and tall shares to either device orientation without cropping', () => {
+  expect(landscapeShare({ width: 1920, height: 1080 })).toBe(true);
+  expect(landscapeShare({ width: 1080, height: 1920 })).toBe(false);
+  expect(fullscreenLayout(390, 844, true)).toEqual({ width: 844, height: 390, rotated: true });
+  expect(fullscreenLayout(844, 390, true)).toEqual({ width: 844, height: 390, rotated: false });
+  expect(fullscreenLayout(844, 390, false)).toEqual({ width: 390, height: 844, rotated: true });
+  expect(fullscreenLayout(390, 844)).toEqual({ width: 390, height: 844, rotated: false });
+});
+it('switches direction, follows resizing and restores scrolling and automatic direction on exit', () => {
+  const originalWidth = window.innerWidth, originalHeight = window.innerHeight;
+  Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+  document.body.style.overflow = 'auto';
+  const hook = renderHook(({ id }) => useFullscreenViewport(id, true), { initialProps: { id: 'screen' as string | undefined } });
+  expect(hook.result.current.inner.transform).toBe('rotate(90deg)');
+  expect(document.body.style.overflow).toBe('hidden');
+  act(() => hook.result.current.rotate());
+  expect(hook.result.current.inner.transform).toBeUndefined();
+  Object.defineProperties(window, { innerWidth: { value: 844, configurable: true }, innerHeight: { value: 390, configurable: true } });
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(hook.result.current.inner.transform).toBe('rotate(90deg)');
+  hook.rerender({ id: undefined });
+  expect(document.body.style.overflow).toBe('auto');
+  hook.rerender({ id: 'screen' });
+  expect(hook.result.current.inner.transform).toBeUndefined();
+  hook.unmount();
+  expect(document.body.style.overflow).toBe('auto');
+  Object.defineProperties(window, { innerWidth: { value: originalWidth, configurable: true }, innerHeight: { value: originalHeight, configurable: true } });
+});

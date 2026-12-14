@@ -58,6 +58,7 @@ export function createChatController(ports: Ports) {
   let refresh: (() => Promise<void>) | undefined;
   let reconnect: (() => void) | undefined;
   const controls = new Set<(event: string, value: unknown) => void>();
+  let pop: ((receiverId: string) => Promise<boolean>) | undefined;
   let raise: ((raised: boolean) => Promise<boolean>) | undefined;
   const listeners = new Set<() => void>();
   const update = (change: Partial<ChatState>) => {
@@ -67,7 +68,7 @@ export function createChatController(ports: Ports) {
   const stop = () => {
     dispose?.();
     dispose = send = refresh = reconnect = undefined;
-    raise = undefined;
+    raise = pop = undefined;
     state = empty();
     update({});
   };
@@ -79,6 +80,7 @@ export function createChatController(ports: Ports) {
         controls.delete(listener);
       };
     },
+    pop: (receiverId: string) => pop?.(receiverId) || Promise.resolve(false),
     raise: (raised = true) => raise?.(raised) || Promise.resolve(false),
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -173,6 +175,7 @@ export function createChatController(ports: Ports) {
         if (active && !forbidden) controls.forEach((listener) => listener(event, value));
       };
       const handlers = {
+        mouse_click_response: control('avo_pop'),
         tile_player_change_response: control('tools'),
         whiteboard_sync_response: control('whiteboard'),
         whiteboard_clear_all_response: control('whiteboard_clear'),
@@ -228,6 +231,15 @@ export function createChatController(ports: Ports) {
           if (active && !forbidden) update({ sending: false });
         });
         return flight;
+      };
+      pop = async (receiverId) => {
+        if (!active || forbidden || !socket.connected) return false;
+        try {
+          const response = await socket.timeout(3000).emitWithAck('mouse_click', {
+            space: meeting.roomName, receiverId,
+          }) as { ok?: boolean };
+          return active && !forbidden && response?.ok === true;
+        } catch { return false; }
       };
       raise = async (raised) => {
         if (!active || forbidden || !socket.connected) return false;

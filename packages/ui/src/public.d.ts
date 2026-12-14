@@ -41,3 +41,5 @@ export declare function LegalDocumentContent(props: {
   onOpenLink: (href: string) => void;
   onSectionLayout?: (id: string, y: number) => void;
 }): ReactElement;
+
+export { fullscreenLayout, landscapeShare } from '@vocespace/meeting-core';

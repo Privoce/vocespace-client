@@ -157,3 +157,15 @@ it('erases strokes between sparse points and allows undo', async () => {
   const strokes = request.mock.lastCall?.[0].handWriting.strokes;
   expect(eraseWhiteboardStrokes(strokes, 399, 299, 400, 300)).toEqual(strokes);
 });
+
+it('claims the canvas at touch start and releases the scroll lock on cancellation and unmount', () => {
+  expect(native.pan.onStartShouldSetPanResponderCapture()).toBe(true);
+  act(() => native.pan.onPanResponderGrant({ nativeEvent: { locationX: 1, locationY: 1 } }));
+  expect(onDrawing).toHaveBeenLastCalledWith(true);
+  expect(native.pan.onPanResponderTerminationRequest()).toBe(false);
+  act(() => native.pan.onPanResponderTerminate());
+  expect(onDrawing).toHaveBeenLastCalledWith(false);
+  act(() => native.pan.onPanResponderGrant({ nativeEvent: { locationX: 1, locationY: 1 } }));
+  cleanup();
+  expect(onDrawing).toHaveBeenLastCalledWith(false);
+});

@@ -23,6 +23,7 @@ export function PhoneMeeting({
   status,
   connected = true,
   avoidKeyboard = true,
+  interactionLocked = false,
   focusedExtraTile,
   fullscreenTileId,
   onFocusTrack,
@@ -60,6 +61,7 @@ export function PhoneMeeting({
   const pan = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (event, gesture) => {
       const capture =
+        !interactionLocked &&
         !fullscreenTileId &&
         !anyPanel &&
         layout.pages > 1 &&
@@ -194,6 +196,8 @@ export function PhoneMeeting({
         </View>
         <View style={styles.flex} {...pan.panHandlers} testID="meeting-stage">
           <ScrollView
+            scrollEnabled={!interactionLocked}
+            bounces={!interactionLocked}
             style={styles.flex}
             contentContainerStyle={styles.stage}
             keyboardShouldPersistTaps="handled"

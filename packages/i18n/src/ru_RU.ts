@@ -21,6 +21,7 @@ export default {
   }
 },
   phone_meeting: {
+    rotate_screen: 'Повернуть экран',
     grid: 'Сетка',
     focus_layout: 'Фокус',
     page: 'Страница',

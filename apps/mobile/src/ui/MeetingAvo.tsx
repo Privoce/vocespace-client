@@ -11,14 +11,21 @@ export function MeetingAvo({
   animate = true,
   interactive = false,
   onLongPress,
+  onPop,
+  remotePopKey,
 }: {
   avo?: AvoParams;
   level?: number;
   animate?: boolean;
   interactive?: boolean;
   onLongPress?: () => void;
+  onPop?: () => void;
+  remotePopKey?: number;
 }) {
   const creature = useMemo(() => new Creature(), []);
+  useEffect(() => {
+    if (remotePopKey) { creature.pop(); creature.pet(); }
+  }, [creature, remotePopKey]);
   const live = useRef({ avo, level });
   live.current = { avo, level };
   const [drawing, setDrawing] = useState<SvgAvoDrawing>();
@@ -66,7 +73,7 @@ export function MeetingAvo({
       disabled={!interactive}
       onLongPress={onLongPress}
       delayLongPress={500}
-      onPress={() => creature.pop()}
+      onPress={() => { creature.pop(); onPop?.(); }}
       style={{ width: '100%', height: '100%', maxWidth: 260, maxHeight: 260, aspectRatio: 1 }}
     >
       <Svg width="100%" height="100%" viewBox="0 0 200 200">

@@ -27,6 +27,7 @@ export function useConferenceChat(
     files,
     state,
     onControl: controller.onControl,
+    pop: controller.pop,
     raise: controller.raise,
     setDraft: controller.setDraft,
     send: controller.send,

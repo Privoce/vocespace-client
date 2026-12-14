@@ -754,7 +754,7 @@ export const ParticipantItem: (
           throttledMouseMove(event as MouseEvent);
         };
         pointerSourceElement.addEventListener('mousemove', throttledPointerSourceMouseMove);
-        pointerSourceElement.addEventListener('mousedown', handlePointerSourceMouseDown);
+        if (pointerMappingTarget !== 'avo') pointerSourceElement.addEventListener('mousedown', handlePointerSourceMouseDown);
         pointerSourceElement.addEventListener('mouseleave', handleMouseLeave);
 
         cleanupCallbacks.push(() => {
@@ -908,6 +908,8 @@ export const ParticipantItem: (
             <div
               className="lk-participant-placeholder"
               ref={avoContainerRef}
+              style={{ pointerEvents: trackReference.source === Track.Source.Camera &&
+                !trackReference.participant.isCameraEnabled && localAvo ? 'auto' : 'none' }}
 
             >
               {localAvo ? (
@@ -929,6 +931,10 @@ export const ParticipantItem: (
                       : null
                   }
                   remotePopKey={remotePopKey}
+                  onPop={() => socket.emit('mouse_click', {
+                    space: space.name,
+                    receiverId: trackReference.participant.identity,
+                  })}
                 />
               ) : (
                 <ParticipantPlaceholder />

@@ -371,6 +371,7 @@ export function useMeetingTools(
     dialog,
     fullscreenTileId: selected ? `tool:${selected}` : undefined,
     open: input || !!player || drawing,
+    drawing,
   };
 }
 const styles = StyleSheet.create({

@@ -1,3 +1,4 @@
+import { avoClick, sameInteractionRoom } from './avo-click';
 import { getConfig } from '../lib/server/config';
 import { setNativeHand } from '../lib/server/native-hand';
 import { bindNativeSocket, inviteNativeMedia, revokeNativeMedia } from '../lib/server/native-media';
@@ -72,7 +73,7 @@ export function startRealtime(server: HttpServer) {
         const reply = (value: unknown) => { if (typeof ack === 'function') ack(value); };
         try {
           if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('INVALID_EVENT');
-          const msg = { ...(payload as Record<string, any>) };
+          let msg = { ...(payload as Record<string, any>) };
           const space = msg.space || msg.roomName || msg.spaceName || msg.room;
           if (!safeSegment(space)) throw new Error('INVALID_SPACE');
           const current = await sessions.read(socket.data.token);
@@ -80,7 +81,7 @@ export function startRealtime(server: HttpServer) {
           if (current.client === 'native') {
             const access = await requireNativeChatMember(current, socket.data.nativeJoinId);
             if (access.spaceName !== space) throw new Error('SPACE_ACCESS_DENIED');
-            if (!['chat_msg', 'chat_file', 'raise'].includes(event)) throw new Error('NATIVE_EVENT_UNSUPPORTED');
+            if (!['chat_msg', 'chat_file', 'raise', 'mouse_click'].includes(event)) throw new Error('NATIVE_EVENT_UNSUPPORTED');
             if (event === 'chat_file') throw new Error('UPLOAD_HTTP_REQUIRED');
             if (event === 'chat_msg') {
               const input = parseNativeChatRequest(msg);
@@ -94,6 +95,7 @@ export function startRealtime(server: HttpServer) {
           if (!member.participant) { socket.leave(`space:${space}`); throw new Error('MEMBERSHIP_REVOKED'); }
           if (policy.startsWith('manage') && !member.manager) throw new Error('MANAGER_REQUIRED');
           await socket.join(`space:${space}`);
+          if (event === 'mouse_click') msg = avoClick(member.info, space, member.id, msg.receiverId);
           if (msg.senderId) msg.senderId = member.id;
           let nativeHand: boolean | undefined;
           if (event === 'raise') {
@@ -152,6 +154,15 @@ export function startRealtime(server: HttpServer) {
               }
             }
             for (const id of ids) io.to(id).emit(response, msg);
+          } else if (event === 'mouse_click') {
+            // AVO reactions stay within the confirmed business room, including Native readers.
+            for (const peer of io.sockets.sockets.values()) {
+              if (peer.id === socket.id || !peer.rooms.has(`space:${space}`)) continue;
+              const reader = await sessions.read(peer.data.token);
+              const readerId = reader?.identities[space];
+              if (readerId && sameInteractionRoom(member.info, member.id, readerId))
+                io.to(peer.id).emit(response, msg);
+            }
           } else if (policy === 'chat' || policy === 'file') {
             if (policy === 'file' && (!msg.file?.url || msg.file?.data)) throw new Error('UPLOAD_HTTP_REQUIRED');
             const redis = getSpaceRedisClient();

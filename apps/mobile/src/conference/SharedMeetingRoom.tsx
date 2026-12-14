@@ -1,3 +1,6 @@
+import { FullscreenViewport } from './FullscreenViewport';
+import { landscapeShare } from '@vocespace/ui';
+import { useAvoInteractions } from './hooks/useAvoInteractions';
 import { useMeetingTools } from './tools/useMeetingTools';
 import { MemberModeration } from './MemberModeration';
 import type { MeetingTile } from '@vocespace/ui';
@@ -46,6 +49,12 @@ export function SharedMeetingRoom({
   onBrowse?: (direction: number) => Promise<void>;
 }) {
   const model = useSharedMeetingRoom(conference, room);
+  const reactions = useAvoInteractions(room, conference.chat);
+  const avatarIdentity = (id: string) => model.allTracks.find((track) => model.key(track) === id)?.participant.identity;
+  const avatarProps = (id: string) => {
+    const identity = avatarIdentity(id);
+    return { onPop: () => { if (identity) void reactions.pop(identity); }, remotePopKey: identity ? reactions.pops[identity] : undefined };
+  };
   const [toolsOpen, setToolsOpen] = useState(false);
   const tools = useMeetingTools(room, conference.chat, model.t, () => setToolsOpen(false));
   useEffect(() => {
@@ -63,6 +72,7 @@ export function SharedMeetingRoom({
   const [fullscreen, setFullscreen] = useState<string>();
   const [appsId, setAppsId] = useState<string>();
   const fullscreenTile = model.tiles.find((item) => item.id === fullscreen);
+  const fullscreenTrack = model.allTracks.find((item) => model.key(item) === fullscreen);
   const openMember = (tile: MeetingTile) => {
     if (tile.local) return;
     const id = model.allTracks.find((track) => model.key(track) === tile.id)?.participant.identity;
@@ -178,6 +188,7 @@ export function SharedMeetingRoom({
           <PhoneMeeting
             extraTiles={tools.extraTiles}
             fullscreenTileId={tools.fullscreenTileId}
+            interactionLocked={tools.drawing}
             handLabel={model.t('more.app.raise.title')}
             lowerHandLabel={model.t('more.app.raise.cancel')}
             onLowerHand={
@@ -230,6 +241,7 @@ export function SharedMeetingRoom({
               >
                 <MeetingAvo
                   interactive
+                  {...avatarProps(item.id)}
                   onLongPress={!item.local ? () => openMember(item) : undefined}
                   avo={item.screen ? undefined : item.avo}
                   level={
@@ -449,16 +461,11 @@ export function SharedMeetingRoom({
             onRequestClose={() => setFullscreen(undefined)}
             supportedOrientations={['portrait', 'landscape']}
           >
-            <View style={{ flex: 1, backgroundColor: '#111', paddingTop: 48, paddingBottom: 24 }}>
-              <View style={{ alignItems: 'flex-end', padding: 12 }}>
-                <Button
-                  appearance="icon"
-                  label={model.settings.t('common.close')}
-                  onPress={() => setFullscreen(undefined)}
-                >
-                  <Icon name="fullscreenExit" />
-                </Button>
-              </View>
+            <FullscreenViewport key={fullscreenTile?.id}
+              landscape={fullscreenTile?.screen ? landscapeShare(fullscreenTrack?.publication?.dimensions) : undefined}
+              rotateLabel={model.t('phone_meeting.rotate_screen')}
+              closeLabel={model.t('common.close')}
+              onClose={() => setFullscreen(undefined)}>
               <Pressable
                 onLongPress={fullscreenTile ? () => openMember(fullscreenTile) : undefined}
                 delayLongPress={500}
@@ -470,6 +477,7 @@ export function SharedMeetingRoom({
                   ) : (
                     <MeetingAvo
                       interactive
+                      {...avatarProps(fullscreenTile.id)}
                       onLongPress={
                         !fullscreenTile.local ? () => openMember(fullscreenTile) : undefined
                       }
@@ -496,7 +504,7 @@ export function SharedMeetingRoom({
                   }
                 />
               </Pressable>
-            </View>
+            </FullscreenViewport>
           </Modal>
         </Drawer>
       )}

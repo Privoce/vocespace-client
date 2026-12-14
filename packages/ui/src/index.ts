@@ -25,3 +25,5 @@ export { meetingIconSource, meetingIconSources } from './meeting-icon-source';
 export { phoneButtonColors, meetingButtonVisual } from './button-theme';
 
 export * from './legal';
+
+export { fullscreenLayout, landscapeShare } from '@vocespace/meeting-core';

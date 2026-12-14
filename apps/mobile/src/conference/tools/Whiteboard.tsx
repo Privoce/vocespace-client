@@ -147,6 +147,7 @@ export function Whiteboard({
       changed();
     };
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => true,
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,

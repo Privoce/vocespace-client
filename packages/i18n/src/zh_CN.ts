@@ -21,6 +21,7 @@ export default {
   }
 },
   phone_meeting: {
+    rotate_screen: '切换横竖屏',
     grid: '网格',
     focus_layout: '聚焦',
     page: '页',

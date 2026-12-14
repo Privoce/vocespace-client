@@ -66,6 +66,8 @@ export interface PhoneMeetingProps {
   status: string;
   connected?: boolean;
   avoidKeyboard?: boolean;
+  /** A canvas gesture owns touch input until release/cancellation. */
+  interactionLocked?: boolean;
   focusedExtraTile?: string;
   fullscreenTileId?: string;
   onFocusTrack?: () => void;
