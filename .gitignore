@@ -144,3 +144,5 @@ apps/web/public/license/
 !/scripts/tests/avo-interactions.test.ts
 !/apps/mobile/tests/fullscreen-viewport.test.tsx
 !/apps/mobile/tests/meeting-drawing-lock.test.tsx
+
+!/scripts/tests/native-discovery-presence.test.ts

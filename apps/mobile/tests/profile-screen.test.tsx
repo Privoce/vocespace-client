@@ -1,3 +1,9 @@
+const invite = vi.hoisted(() => ({ copy: vi.fn(), share: vi.fn() }));
+vi.mock('react-native', () => ({
+  Alert: { alert: vi.fn() }, Clipboard: { setString: invite.copy }, Share: { share: invite.share },
+}));
+vi.mock('../src/config', () => ({ mobileConfig: { mobile: { apiUrl: 'https://meet.invalid/chat' } } }));
+vi.mock('../src/analytics', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { extra: {} } } }));
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -40,4 +46,14 @@ it('keeps the edit dialog and draft until the nickname is confirmed saved', asyn
   });
   expect(hook.result.current.panel).toBeUndefined();
   expect(updateNickname).toHaveBeenLastCalledWith('New name');
+});
+
+it('uses the same invitation URL for profile copy and system share', async () => {
+  invite.share.mockResolvedValue({ action: 'shared' });
+  const account = { profile: { username: 'han' } } as unknown as AccountModel;
+  const hook = renderHook(() => useProfileScreen(account));
+  hook.result.current.copy();
+  await hook.result.current.share();
+  expect(invite.copy).toHaveBeenCalledWith('https://meet.invalid/chat/han');
+  expect(invite.share).toHaveBeenCalledWith({ message: 'https://meet.invalid/chat/han' });
 });

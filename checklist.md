@@ -2,6 +2,12 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (9) TestFlight 封闭测试包（2026-12-14）
+
+- [x] 基于 `3304f974ec8f370a2e07f86dc6050032c596023f`，仅将 iOS buildNumber 从 8 调整为 9。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261214-212500/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261214-212500/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 303 项测试通过。最终主 App / 广播扩展均为 1.0.1 (9)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`07b01aece9e61e0de3114a1857415451f77095bef88f34a4aa9bf190c13a2769`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (8) TestFlight 封闭测试包（2026-12-10）
 
 - [x] 基于 `b759775`，含工作区未提交的欢迎页、登录流程、多语言及构建号修改，导出 [TestFlight IPA](build/mobile-20261210-223402/ios/export/VoceSpace.ipa)。[归档、日志及校验和](build/mobile-20261210-223402/ios/)。Android 构建号保持 6。
@@ -1067,3 +1073,11 @@
 - [x] iOS 白板绘制锁定外层滚动/弹性与分页，结束/取消恢复。
 - [x] 73 个文件 / 303 项测试、各端类型、导入边界、API 构建和定向 lint 检查通过；验证说明见 docs/meeting-interactions-2026-12-14.md。
 - [ ] API/Web 配套部署、新 App 包及 iOS/Android/Safari 真机交互回归；尚未上线。
+
+## 2026-12-16 广场、HLS 预览与 Mobile 邀请链接
+
+- [x] 广场与预览按 LiveKit 活跃主会场成员过滤，排除子房间和系统成员。
+- [x] 预览按房间复用和并发启动，合并同时回源请求，缩短 TS 直播窗口，调整 Mobile 与 Platform 缓冲、追帧及恢复策略。
+- [x] Mobile 会中和个人中心复制、系统分享使用可粘贴到首页的邀请链接。
+- [x] 312 项自动测试、类型检查、边界检查、Platform 定向 lint、API 构建和部署配置检查通过。详见 docs/preview-plaza-2026-12-16.md。
+- [ ] 更新 API、Platform 和 Mobile 后实测冷热首帧、端到端 P95、卡顿率与恢复耗时。

@@ -35,6 +35,7 @@ export function mergeDirectory(
       result.set(roomKey(space.url), { ...space, online_count: 0, state: SpaceState.Waiting });
   }
   for (const room of live) {
+    if (!(room.participantCount > 0)) continue;
     const url = meetingUrl(room.name);
     const key = roomKey(url);
     const existing = result.get(key);

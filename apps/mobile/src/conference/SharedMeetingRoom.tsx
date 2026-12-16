@@ -343,7 +343,7 @@ export function SharedMeetingRoom({
                     Icon={Icon}
                     name={conference.state.spaceName || room.raw.name}
                     title={model.t('phone_meeting.share_title')}
-                    description={model.t('phone_meeting.share_description')}
+                    description={model.t('phone_meeting.share_link_description')}
                     copyLabel={model.t('more.participant.invite.ok')}
                     onCopy={() => {
                       void model.share();

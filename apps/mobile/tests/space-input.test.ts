@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSpaceInput } from '../src/conference/space-input';
+import { resolveSpaceInput, spaceInviteLink } from '../src/conference/space-input';
 
 describe('home meeting input', () => {
   const api = 'https://meet.example.com/chat';
@@ -17,4 +17,14 @@ describe('home meeting input', () => {
       'https://meet.example.com/room#encryption-key', '__proto__', 'a'.repeat(201),
     ]) expect(resolveSpaceInput(input, api)).toBeNull();
   });
+});
+
+it('round trips meeting and profile invitations with a deployment prefix and literal escapes', () => {
+  const api = 'https://meet.example.com/chat/';
+  for (const name of ['han', '测试 会议', 'channel_%C3%BC', 'a+b']) {
+    const url = spaceInviteLink(name, api);
+    expect(url).toBe(api + encodeURIComponent(name));
+    expect(resolveSpaceInput(url, api)).toBe(name);
+  }
+  expect(() => spaceInviteLink('../other', api)).toThrow();
 });

@@ -1,6 +1,6 @@
 import { analytics } from '../../analytics';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useVideoPlayer } from 'expo-video';
 import type { LocalSettings } from '../../settings/model';
 import type { useConference } from './useConference';
@@ -27,17 +27,18 @@ export function useSpacePreview({
     player.audioMixingMode = 'mixWithOthers';
     player.allowsExternalPlayback = false;
     player.staysActiveInBackground = false;
-    // Aim for a first frame within five seconds once the HLS source is available.
+    // Two one-second segments leave headroom for short upload delays.
     // iOS's automatic stall avoidance can otherwise wait for a much larger live buffer.
     player.bufferOptions = {
-      preferredForwardBufferDuration: 5,
+      preferredForwardBufferDuration: 2,
       waitsToMinimizeStalling: false,
-      minBufferForPlayback: 1,
+      minBufferForPlayback: 0.65,
     };
   });
   const latest = useRef({ model, join, preferences });
   latest.current = { model, join, preferences };
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const recoveries = useRef(0);
   const [revision, retry] = useState(0);
   const [availability, setAvailability] = useState<'loading' | 'unavailable' | 'error' | 'ready'>(
     'loading',
@@ -52,8 +53,10 @@ export function useSpacePreview({
       }
     | undefined
   >(undefined);
+  const recovery = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const queue = useRef(Promise.resolve());
   const stop = useCallback(async () => {
+    clearTimeout(recovery.current);
     const previous = current.current;
     current.current = undefined;
     previous?.abort.abort();
@@ -93,6 +96,9 @@ export function useSpacePreview({
     player.muted = preferences.previewMuted;
   }, [player, preferences.previewMuted]);
   useEffect(() => {
+    recoveries.current = 0;
+  }, [active, foreground, space]);
+  useEffect(() => {
     if (!active || !space || !foreground) {
       cancel();
       return;
@@ -106,12 +112,30 @@ export function useSpacePreview({
     };
     current.current = run;
     setAvailability('loading');
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const started = Date.now();
+    let lastPosition = -1;
     const fail = (error: unknown) => {
       if (current.current !== run) return;
+      clearTimeout(watchdog);
       player.pause();
       controller.fail(run.generation, error);
       setAvailability('error');
       void stop().catch(() => undefined);
+    };
+    const recover = (error: unknown) => {
+      if (current.current !== run) return;
+      if (recoveries.current >= 2) return fail(error);
+      const delay = 500 * ++recoveries.current;
+      clearTimeout(watchdog);
+      controller.buffering(run.generation);
+      setAvailability('loading');
+      void stop().catch(() => undefined);
+      recovery.current = setTimeout(() => retry((value) => value + 1), delay);
+    };
+    const watch = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => recover(new Error('PREVIEW_STALLED')), run.frame ? 5000 : 10000);
     };
     const renew = async () => {
       if (current.current !== run || !run.lease) return;
@@ -122,7 +146,7 @@ export function useSpacePreview({
             void renew();
           }, 30_000);
       } catch (error) {
-        fail(error);
+        recover(error);
       }
     };
     const load = async () => {
@@ -134,12 +158,14 @@ export function useSpacePreview({
           return;
         }
         if (result.status !== 'ready') {
+          if (result.status === 'starting' && Date.now() - started > 25000)
+            return fail(new Error('PREVIEW_START_TIMEOUT'));
           setAvailability(result.status === 'starting' ? 'loading' : 'unavailable');
           run.timer = setTimeout(
             () => {
               void load();
             },
-            result.status === 'starting' ? 1000 : 5000,
+            result.status === 'starting' ? 500 : 5000,
           );
           return;
         }
@@ -150,7 +176,10 @@ export function useSpacePreview({
             if (current.current !== run) return;
             await player.replaceAsync({ uri: result.url, contentType: 'hls', useCaching: false });
             if (current.current !== run) return;
+            if (Platform.OS === 'ios') player.targetOffsetFromLive = 2;
+            player.playbackRate = 1;
             player.play();
+            watch();
             setAvailability('ready');
             run.timer = setTimeout(() => {
               void renew();
@@ -158,7 +187,7 @@ export function useSpacePreview({
           });
         await queue.current;
       } catch (error) {
-        fail(error);
+        recover(error);
       }
     };
     // Stability window avoids starting Egress while a page merely crosses the viewport.
@@ -166,13 +195,24 @@ export function useSpacePreview({
       void load();
     }, 300);
     const status = player.addListener('statusChange', ({ status, error }) => {
-      if (status === 'error') fail(error);
+      if (status === 'error' && run.lease) recover(error);
     });
-    const progress = player.addListener('timeUpdate', ({ currentTime }) => {
-      if (current.current === run && run.frame && player.playing && player.status === 'readyToPlay')
-        controller.progress(run.generation, currentTime);
+    const progress = player.addListener('timeUpdate', ({ currentTime, currentOffsetFromLive, bufferedPosition }) => {
+      if (current.current !== run || !run.frame || !player.playing || player.status !== 'readyToPlay')
+        return;
+      if (currentTime !== lastPosition) {
+        lastPosition = currentTime;
+        watch();
+      }
+      // Avoid draining the last buffered segment on a slow network.
+      const rate = currentOffsetFromLive != null && currentOffsetFromLive > 3.5 &&
+        bufferedPosition - currentTime > 1 ? 1.15 : 1;
+      if (player.playbackRate !== rate) player.playbackRate = rate;
+      controller.progress(run.generation, currentTime);
     });
     return () => {
+      clearTimeout(watchdog);
+      clearTimeout(recovery.current);
       status.remove();
       progress.remove();
       cancel();
@@ -192,6 +232,9 @@ export function useSpacePreview({
     join: () => {
       void controller.join();
     },
-    retry: () => retry((value) => value + 1),
+    retry: () => {
+      recoveries.current = 0;
+      retry((value) => value + 1);
+    },
   };
 }

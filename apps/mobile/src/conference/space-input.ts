@@ -1,3 +1,13 @@
+export function spaceInviteLink(name: string, apiUrl: string) {
+  const base = new URL(apiUrl);
+  if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password)
+    throw new Error('INVALID_INVITE_BASE');
+  const path = base.pathname.replace(/\/+$/, '');
+  const link = new URL(`${path}/${encodeURIComponent(name)}`, base.origin).href;
+  if (!name || resolveSpaceInput(link, apiUrl) !== name) throw new Error('INVALID_INVITE');
+  return link;
+}
+
 /** Resolve a name/link locally. Links never change the configured API or forward credentials. */
 export function resolveSpaceInput(input: string, apiUrl?: string): string | null {
   const value = input.trim();

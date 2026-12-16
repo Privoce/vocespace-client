@@ -19,6 +19,8 @@ export function PreviewVideo({
   const join = useRef(onJoin);
   join.current = onJoin;
   const [status, setStatus] = useState('loading');
+  const retries = useRef(0);
+  useEffect(() => { retries.current = 0; }, [space, active]);
   const [revision, retry] = useState(0);
   const [muted, setMuted] = useState(true);
   const t = useMobileText();
@@ -33,6 +35,9 @@ export function PreviewVideo({
       elapsed = 0,
       previous = 0,
       autoJoin = false;
+    const started = performance.now();
+    let recoveries = 0;
+    let lastTick = 0;
     const preference = () => {
       try {
         const p = JSON.parse(localStorage.getItem('vocespace.platform.preferences') || '{}');
@@ -67,10 +72,13 @@ export function PreviewVideo({
       element.load();
       if (lease) release(lease);
     };
+    let restart: ReturnType<typeof setTimeout> | undefined;
     const fail = () => {
       if (!stopped) {
-        setStatus('error');
         stop();
+        if (retries.current >= 2) return setStatus('error');
+        setStatus('loading');
+        restart = setTimeout(() => retry((v) => v + 1), ++retries.current * 500);
       }
     };
     const renew = async () => {
@@ -89,8 +97,9 @@ export function PreviewVideo({
           return;
         }
         if (result.status !== 'ready') {
+          if (result.status === 'starting' && performance.now() - started > 25000) return fail();
           setStatus(result.status === 'starting' ? 'loading' : 'unavailable');
-          timer = setTimeout(() => void load(), result.status === 'starting' ? 2500 : 10000);
+          timer = setTimeout(() => void load(), result.status === 'starting' ? 500 : 5000);
           return;
         }
         if (
@@ -103,9 +112,19 @@ export function PreviewVideo({
         if (element.canPlayType('application/vnd.apple.mpegurl')) {
           element.src = result.url;
         } else if (Hls.isSupported()) {
-          hls = new Hls();
+          hls = new Hls({
+            liveSyncDurationCount: 2,
+            liveMaxLatencyDurationCount: 4,
+            maxLiveSyncPlaybackRate: 1.2,
+            maxBufferLength: 4,
+            backBufferLength: 3,
+          });
           hls.on(Hls.Events.ERROR, (_, data) => {
-            if (data.fatal) fail();
+            if (!data.fatal || stopped || !hls) return;
+            if (++recoveries > 2) return fail();
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad(-1);
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            else fail();
           });
           hls.loadSource(result.url);
           hls.attachMedia(element);
@@ -121,13 +140,18 @@ export function PreviewVideo({
     const playing = () => {
       if (stopped) return;
       setStatus('ready');
+      lastTick = performance.now();
       previous = element.currentTime;
     };
     const progress = () => {
       if (stopped) return;
+      const now = performance.now();
+      const seconds = (now - lastTick) / 1000;
+      lastTick = now;
       const delta = element.currentTime - previous;
       previous = element.currentTime;
-      if (!element.paused && element.readyState >= 3 && delta > 0 && delta < 1.5) elapsed += delta;
+      if (!element.paused && element.readyState >= 3 && delta > 0 && delta < 1.5 && seconds < 1.5)
+        elapsed += Math.min(delta, seconds);
       else elapsed = 0;
       if (autoJoin && elapsed >= 10) {
         stop();
@@ -138,7 +162,10 @@ export function PreviewVideo({
       elapsed = 0;
     };
     const visibility = () => {
-      if (document.hidden) stop();
+      if (document.hidden) {
+        clearTimeout(restart);
+        stop();
+      }
       else retry((v) => v + 1);
     };
     element.addEventListener('playing', playing);
@@ -150,6 +177,7 @@ export function PreviewVideo({
     setStatus('loading');
     if (!document.hidden) timer = setTimeout(() => void load(), 300);
     return () => {
+      clearTimeout(restart);
       stop();
       element.removeEventListener('playing', playing);
       element.removeEventListener('timeupdate', progress);
@@ -176,7 +204,10 @@ export function PreviewVideo({
           <Button
             onClick={() => {
               if (status === 'tap') void video.current?.play();
-              else retry((v) => v + 1);
+              else {
+                retries.current = 0;
+                retry((v) => v + 1);
+              }
             }}
           >
             {t('native_navigation.refresh')}

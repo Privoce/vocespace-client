@@ -18,7 +18,7 @@ export async function platformEndpoint(request: ApiRequest, action: string) {
     if (request.headers.get('sec-fetch-site') === 'cross-site' ||
         origin && origin !== conf.deployment.platform.publicOrigin)
       throw new AccessError(403, 'ORIGIN_DENIED');
-    if (action === 'spaces' && request.method === 'GET') return ApiResponse.json(await publicLiveSpaces());
+    if (action === 'spaces' && request.method === 'GET') return ApiResponse.json(await publicLiveSpaces(), { headers: { 'Cache-Control': 'no-store' } });
     if (!['entry', 'create'].includes(action)) throw new AccessError(404, 'NOT_FOUND');
     if (request.method !== 'POST') throw new AccessError(405, 'METHOD_NOT_ALLOWED');
     if (origin !== conf.deployment.platform.publicOrigin || request.headers.get('x-vocespace-request') !== '1')

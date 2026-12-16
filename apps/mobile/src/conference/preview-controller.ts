@@ -17,6 +17,7 @@ interface PreviewPorts {
 export function createPreviewController(ports: PreviewPorts) {
   let state: PreviewState = { phase: 'idle', remainingMs: PREVIEW_JOIN_DELAY_MS };
   let version = 0;
+  let startedAt = 0;
   let firstFrameAt: number | undefined;
   let lastProgressAt: number | undefined;
   let playingMs = 0;
@@ -29,6 +30,7 @@ export function createPreviewController(ports: PreviewPorts) {
     trackedPlaying = true;
     ports.analytics?.track('space_preview', {
       phase: 'playing',
+      elapsed_ms: ports.now() - startedAt,
       source: 'plaza',
       valid_play_seconds: 0,
     });
@@ -93,6 +95,7 @@ export function createPreviewController(ports: PreviewPorts) {
     },
     activate(space: string, enabled: boolean) {
       finish('swipe');
+      startedAt = ports.now();
       trackedPlaying = false;
       terminal = false;
       totalPlayingMs = 0;
@@ -145,6 +148,11 @@ export function createPreviewController(ports: PreviewPorts) {
       );
       set({ phase: 'playing', remainingMs });
       if (remainingMs === 0) void join(true);
+    },
+    buffering(generation: number) {
+      if (generation !== version || !allowed || state.phase === 'joining') return;
+      resetPlayback();
+      set({ phase: 'loading', remainingMs: PREVIEW_JOIN_DELAY_MS });
     },
     fail(generation: number, error: unknown) {
       if (generation === version && allowed && state.phase !== 'joining') {

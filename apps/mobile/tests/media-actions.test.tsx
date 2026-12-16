@@ -4,15 +4,17 @@ import { ApiError } from '@vocespace/client-sdk';
 const fake = vi.hoisted(() => ({
   model: {} as any,
   toast: vi.fn(),
+  copy: vi.fn(),
   toggle: vi.fn(),
   alert: vi.fn(),
   t: (key: string) => key,
 }));
+vi.mock('../src/config', () => ({ mobileConfig: { mobile: { apiUrl: 'https://meet.invalid/chat' } } }));
 vi.mock('../src/analytics', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('../src/i18n', () => ({ useI18n: () => ({ t: fake.t }) }));
 vi.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove() {} }) },
-  Clipboard: {},
+  Clipboard: { setString: fake.copy },
   Alert: { alert: fake.alert },
 }));
 vi.mock('@livekit/react-native', () => ({ isTrackReference: () => false }));
@@ -119,4 +121,16 @@ it('never captures without server authorization and can retry after the service 
     busy: undefined,
     error: undefined,
   });
+});
+
+it('copies the public meeting link with the deployment prefix', async () => {
+  fake.model = {
+    connection: 'connected', allTracks: [], participants: [], panel: 'share',
+    invitations: [], media: { sources: [] }, toggle: fake.toggle,
+  };
+  const conference = { state: { spaceName: 'a b' }, chat: { state: {} } } as any;
+  const view = renderHook(() => useSharedMeetingRoom(conference, { raw: { name: 'demo' } } as any));
+  await act(async () => { await view.result.current.share(); });
+  expect(fake.copy).toHaveBeenCalledWith('https://meet.invalid/chat/a%20b');
+  expect(view.result.current.shareError).toBe('phone_meeting.link_copied');
 });

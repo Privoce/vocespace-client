@@ -22,14 +22,18 @@ export function useSpaceBrowser(
       if (pending || abort.signal.aborted) return;
       pending = true;
       try {
-        const items = await model.listSpaces(abort.signal);
+        const items = (await model.listSpaces(abort.signal)).filter((item) => item.participantCount > 0);
         if (!abort.signal.aborted) {
           setSpaces(items);
           setError(undefined);
           setIndex((previous) => Math.min(previous, Math.max(0, items.length - 1)));
         }
       } catch (error) {
-        if (!abort.signal.aborted) setError(meetingFailure(error));
+        if (!abort.signal.aborted) {
+          setSpaces([]);
+          setIndex(0);
+          setError(meetingFailure(error));
+        }
       } finally {
         pending = false;
       }

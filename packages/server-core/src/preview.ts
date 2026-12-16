@@ -40,3 +40,38 @@ export function rewritePreviewPlaylist(playlist: string, assetUrl: (name: string
     })
     .join('\n');
 }
+
+/** Trim only the classic TS output we understand. Keep maps, keys and discontinuities intact. */
+export function livePreviewWindow(playlist: string) {
+  const lines = playlist.split(/\r?\n/);
+  const first = lines.findIndex((line) => /^#EXT(?:INF:|-X-PROGRAM-DATE-TIME:)/.test(line));
+  if (first < 1 || lines.some((line) => /^#EXT-X-(?:ENDLIST|START|MAP|PART|DISCONTINUITY|PLAYLIST-TYPE|BYTERANGE)/.test(line)))
+    return playlist;
+  const header = lines.slice(0, first);
+  const segments: string[][] = [];
+  let group: string[] = [];
+  for (const line of lines.slice(first)) {
+    if (!line) continue;
+    group.push(line);
+    if (line.startsWith('#EXTINF:') || line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) continue;
+    if (!line.endsWith('.ts') || !group.some((tag) => tag.startsWith('#EXTINF:'))) return playlist;
+    segments.push(group);
+    group = [];
+  }
+  if (group.length || segments.length < 3) return playlist;
+  const target = Number(header.find((line) => line.startsWith('#EXT-X-TARGETDURATION:'))?.split(':')[1]);
+  if (!target) return playlist;
+  let duration = 0;
+  let skip = segments.length;
+  while (skip && (segments.length - skip < 4 || duration < target * 3)) {
+    const entry = segments[--skip].find((line) => line.startsWith('#EXTINF:'))!;
+    duration += parseFloat(entry.slice(8));
+  }
+  if (!Number.isFinite(duration)) return playlist;
+  const sequence = header.findIndex((line) => line.startsWith('#EXT-X-MEDIA-SEQUENCE:'));
+  const start = sequence < 0 ? 0 : Number(header[sequence].split(':')[1]);
+  if (!Number.isSafeInteger(start + skip)) return playlist;
+  header[sequence < 0 ? header.length : sequence] = '#EXT-X-MEDIA-SEQUENCE:' + (start + skip);
+  header.push('#EXT-X-START:TIME-OFFSET=-2.0');
+  return [...header, ...segments.slice(skip).flat(), ''].join('\n');
+}

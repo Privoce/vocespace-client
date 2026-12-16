@@ -1,3 +1,5 @@
+import { mobileConfig } from '../../config';
+import { spaceInviteLink } from '../../conference/space-input';
 import { analytics } from '../../analytics';
 import { useI18n } from '../../i18n';
 import { useEffect, useState } from 'react';
@@ -120,12 +122,14 @@ export function useSharedMeetingRoom(
   const share = async () => {
     setShareError('');
     try {
-      Clipboard.setString(conference.state.spaceName || room.raw.name);
+      Clipboard.setString(
+        spaceInviteLink(conference.state.spaceName || room.raw.name, mobileConfig.mobile.apiUrl),
+      );
       analytics.track('space_share', { method: 'copy_link', result: 'success', source: 'meeting' });
-      setShareError(t('phone_meeting.copied'));
+      setShareError(t('phone_meeting.link_copied'));
     } catch {
       analytics.track('space_share', { method: 'copy_link', result: 'failure', source: 'meeting' });
-      setShareError('未能打开系统分享，请重试。');
+      setShareError(t('common.copy.error'));
     }
   };
   const menu: MeetingAction[] = [

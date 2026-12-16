@@ -1,3 +1,5 @@
+import { mobileConfig } from '../../config';
+import { spaceInviteLink } from '../../conference/space-input';
 import { analytics } from '../../analytics';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Clipboard, Share } from 'react-native';
@@ -88,12 +90,17 @@ export function useProfileScreen(account: AccountModel) {
     notice: (title: string) =>
       Alert.alert(text(title), text(title === 'about' ? 'prototype' : 'not_connected')),
     copy: () => {
-      Clipboard.setString(roomName);
-      Alert.alert(text('copied'), roomName);
+      try {
+        const link = spaceInviteLink(roomName, mobileConfig.mobile.apiUrl);
+        Clipboard.setString(link);
+        Alert.alert(t('phone_meeting.link_copied'), link);
+      } catch {
+        Alert.alert(t('common.copy.error'));
+      }
     },
     share: async () => {
       try {
-        const result = await Share.share({ message: `VoceSpace · ${text('my_room')}: ${roomName}` });
+        const result = await Share.share({ message: spaceInviteLink(roomName, mobileConfig.mobile.apiUrl) });
         analytics.track('space_share', { method: 'system_share', source: 'profile', result: result.action === Share.dismissedAction ? 'cancelled' : 'opened' });
       } catch {
         analytics.track('space_share', { method: 'system_share', source: 'profile', result: 'failure' });

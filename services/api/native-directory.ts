@@ -1,4 +1,5 @@
 import { DEFAULT_PARTICIPANT_SETTINGS } from '@vocespace/domain/space';
+import { previewMembers } from '@vocespace/server-core';
 import { nativeCreateEndpoint } from './native-create';
 import { parseJoinId } from '@vocespace/contracts';
 import { spaceRepository } from './lib/server/space-repository';
@@ -13,28 +14,29 @@ export async function nativeSpacesEndpoint(request: ApiRequest) {
   return ApiResponse.json(await publicLiveSpaces(), { headers: { 'Cache-Control': 'no-store' } });
 }
 export async function publicLiveSpaces() {
-  const items = [];
+  const items: { name: string; participantCount: number; roomCount: number }[] = [];
   const media = liveSpaceClient();
-  // LiveKit owns the current-room directory. Redis only supplies each candidate's policy/data;
-  // a missing/stale space:list: index must not decide which live rooms can be discovered.
-  const liveRooms = await media.listRooms();
-  for (const { name } of liveRooms.sort((a, b) => a.name.localeCompare(b.name))) {
-    const space = await spaceRepository.get(name);
-    if (
-      !space ||
-      space.allowGuest !== 'allow' ||
-      !Array.isArray(space.children)
-    )
-      continue;
-    const connected = await liveSpaceMembers(name, media);
-    const participantCount = Object.keys(space.participants).filter((id) => connected.has(id)).length;
-    if (!participantCount) continue;
-    items.push({
-      name,
-      participantCount,
-      roomCount: space.children.filter((child) => !child.isPrivate).length + 1,
-    });
-  }
+  const rooms = (await media.listRooms()).filter((room) => room.numParticipants !== 0);
+  // Keep the same membership policy as previewSnapshot, with bounded LiveKit fan-out.
+  let next = 0;
+  const scan = async () => {
+    while (next < rooms.length) {
+      const { name } = rooms[next++];
+      const space = await spaceRepository.get(name);
+      const candidates = previewMembers(space);
+      if (!space || !candidates?.length) continue;
+      const connected = await liveSpaceMembers(name, media);
+      const participantCount = candidates.filter(({ id }) => connected.has(id)).length;
+      if (!participantCount) continue;
+      items.push({
+        name,
+        participantCount,
+        roomCount: space.children.filter((child) => !child.isPrivate).length + 1,
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, rooms.length) }, scan));
+  items.sort((a, b) => a.name.localeCompare(b.name));
   return items;
 }
 export async function nativeRoomsEndpoint(request: ApiRequest) {

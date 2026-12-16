@@ -3,7 +3,7 @@ import { runtimeAssetPath } from './runtime-paths';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { previewAssetName, rewritePreviewPlaylist } from '@vocespace/server-core';
+import { livePreviewWindow, previewAssetName, rewritePreviewPlaylist } from '@vocespace/server-core';
 import { sessions } from './lib/server/sessions';
 import { AccessError, safeSegment } from './access';
 import { requireNative } from './native-auth';
@@ -132,14 +132,22 @@ export async function previewMediaEndpoint(request: ApiRequest, id: string, name
   let bytes: Uint8Array;
   try {
     bytes = await previewObject(job, name);
-  } catch {
-    throw new AccessError(503, 'PREVIEW_BUFFERING');
+  } catch (error) {
+    const failure = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (failure?.name !== 'NoSuchKey' && failure?.$metadata?.httpStatusCode !== 404)
+      throw new AccessError(503, 'PREVIEW_BUFFERING');
+    // A freshly advertised segment may still be finishing upload.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await check();
+    bytes = await previewObject(job, name).catch(() => {
+      throw new AccessError(503, 'PREVIEW_BUFFERING');
+    });
   }
   await check(); // Recheck after object I/O; a Room move/revocation must not release a stale segment.
   await touchJob(job.id);
   const playlist = name.endsWith('.m3u8');
   const body = playlist
-    ? rewritePreviewPlaylist(new TextDecoder().decode(bytes), (asset) => asset)
+    ? livePreviewWindow(rewritePreviewPlaylist(new TextDecoder().decode(bytes), (asset) => asset))
     : Buffer.from(bytes);
   return new ApiResponse(request.method === 'HEAD' ? null : body, {
     headers: {

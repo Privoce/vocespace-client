@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   },
 }));
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   AppState: {
     currentState: 'active',
     addEventListener: (_: string, callback: (state: string) => void) => {
@@ -163,10 +164,49 @@ it('releases the lease and stops renewal when playback fails', async () => {
   const { result, releasePreview, unmount } = setup();
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
   await act(async () => { fake.events.get('statusChange')?.({ status: 'error', error: new Error('HLS failed') }); });
-  expect(result.current.availability).toBe('error');
+  expect(result.current.availability).toBe('loading');
   expect(releasePreview).toHaveBeenCalledWith('lease');
   expect(fake.player.replaceAsync).toHaveBeenLastCalledWith(null);
-  await act(async () => { await vi.advanceTimersByTimeAsync(31000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(fake.player.play).toHaveBeenCalledTimes(2);
   expect(releasePreview).toHaveBeenCalledTimes(1);
+  unmount();
+});
+
+it('only catches up with headroom and does not count a frozen frame toward admission', async () => {
+  const { result, releasePreview, join, unmount } = setup();
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  act(() => result.current.firstFrame());
+  const tick = (bufferedPosition: number) => act(() =>
+    fake.events.get('timeUpdate')?.({ currentTime: 10, currentOffsetFromLive: 5, bufferedPosition }),
+  );
+  tick(12);
+  expect(result.current.player.playbackRate).toBe(1.15);
+  tick(10.3);
+  expect(result.current.player.playbackRate).toBe(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(releasePreview).toHaveBeenCalledWith('lease');
+  expect(join).not.toHaveBeenCalled();
+  await act(async () => { result.current.join(); });
+  expect(join).toHaveBeenCalledExactlyOnceWith('A', false);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(fake.player.play).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it('stops automatic recovery after two retries and permits manual retry', async () => {
+  const { result, preview, unmount } = setup();
+  const advance = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  for (const delay of [500, 1000, 2000]) {
+    await advance(300);
+    act(() => fake.events.get('statusChange')?.({ status: 'error' }));
+    await advance(delay);
+  }
+  expect(result.current.availability).toBe('error');
+  expect(preview).toHaveBeenCalledTimes(3);
+  act(() => result.current.retry());
+  await advance(300);
+  expect(preview).toHaveBeenCalledTimes(4);
   unmount();
 });

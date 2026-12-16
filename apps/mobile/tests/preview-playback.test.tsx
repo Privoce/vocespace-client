@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock('../src/analytics', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
 }));
 vi.mock('expo-video', () => ({
@@ -34,22 +35,22 @@ afterEach(async () => {
   await act(async () => cleanup());
   vi.useRealTimers();
 });
-it('polls a starting encoder every second and plays as soon as a lease is ready', async () => {
+it('polls a starting encoder every half second and plays as soon as a lease is ready', async () => {
   model.preview.mockResolvedValueOnce({ status: 'starting' }).mockResolvedValue(ready);
   renderHook(() =>
     useSpacePreview({ model: model as any, preferences, space: 'demo', active: true, join }),
   );
   expect(fake.player.bufferOptions).toEqual({
-    preferredForwardBufferDuration: 5,
+    preferredForwardBufferDuration: 2,
     waitsToMinimizeStalling: false,
-    minBufferForPlayback: 1,
+    minBufferForPlayback: 0.65,
   });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(300);
   });
   expect(model.preview).toHaveBeenCalledTimes(1);
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(500);
   });
   expect(fake.player.replaceAsync).toHaveBeenCalledWith({
     uri: ready.url,

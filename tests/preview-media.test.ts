@@ -87,3 +87,30 @@ it('rechecks revocation after storage I/O and never passes external segment URLs
     previewMediaEndpoint(new ApiRequest('https://meeting.invalid/media'), id, 'live.m3u8'),
   ).rejects.toThrow('INVALID_PREVIEW_ASSET');
 });
+
+it('keeps the newest four complete TS segments with their timing and correct sequence', async () => {
+  const lines = ['#EXTM3U', '#EXT-X-TARGETDURATION:1', '#EXT-X-MEDIA-SEQUENCE:40'];
+  for (let i = 0; i < 7; i++) lines.push(
+    '#EXT-X-PROGRAM-DATE-TIME:2026-12-16T00:00:0' + i + 'Z', '#EXTINF:1.0,', 's' + i + '.ts',
+  );
+  fake.object.mockResolvedValue(new TextEncoder().encode(lines.join('\n')));
+  const request = new ApiRequest('https://meeting.invalid/media');
+  const response = await previewMediaEndpoint(request, id, 'live.m3u8');
+  const playlist = await response.text();
+  expect(playlist).toContain('#EXT-X-MEDIA-SEQUENCE:43');
+  expect(playlist).toContain('#EXT-X-START:TIME-OFFSET=-2.0');
+  expect(playlist.match(/s\d.ts/g)).toEqual(['s3.ts', 's4.ts', 's5.ts', 's6.ts']);
+  expect(playlist).not.toContain('00:00:02Z');
+  expect(playlist).toContain('00:00:03Z');
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  lines.splice(3, 0, '#EXT-X-DISCONTINUITY');
+  fake.object.mockResolvedValue(new TextEncoder().encode(lines.join('\n')));
+  expect(await (await previewMediaEndpoint(request, id, 'live.m3u8')).text()).toBe(lines.join('\n'));
+});
+
+it('retries a missing segment during upload without caching the failure', async () => {
+  fake.object.mockRejectedValueOnce({ name: 'NoSuchKey' }).mockResolvedValue(new Uint8Array([42]));
+  const result = await previewMediaEndpoint(new ApiRequest('https://meeting.invalid/media'), id, 's.ts');
+  expect(new Uint8Array(await result.arrayBuffer())).toEqual(new Uint8Array([42]));
+  expect(fake.object).toHaveBeenCalledTimes(2);
+});
