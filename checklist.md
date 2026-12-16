@@ -2,6 +2,12 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (10) TestFlight 封闭测试包（2026-12-16）
+
+- [x] 基于 `1c09fcdbc4b647190ca915a31ef5d99855794b96`，仅将 iOS buildNumber 从 9 调整为 10。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261216-214900/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261216-214900/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 312 项测试通过。最终主 App / 广播扩展均为 1.0.1 (10)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`c226a4992a4b3dc818664614cbf95d8c4ddef7c02e0c139fa00b3f29e486e83f`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (9) TestFlight 封闭测试包（2026-12-14）
 
 - [x] 基于 `3304f974ec8f370a2e07f86dc6050032c596023f`，仅将 iOS buildNumber 从 8 调整为 9。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261214-212500/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261214-212500/ios/)。
@@ -1081,3 +1087,10 @@
 - [x] Mobile 会中和个人中心复制、系统分享使用可粘贴到首页的邀请链接。
 - [x] 312 项自动测试、类型检查、边界检查、Platform 定向 lint、API 构建和部署配置检查通过。详见 docs/preview-plaza-2026-12-16.md。
 - [ ] 更新 API、Platform 和 Mobile 后实测冷热首帧、端到端 P95、卡顿率与恢复耗时。
+
+## 2026-12-17 本地预览和配置编辑
+
+- [x] HLS 可选本地共享目录，按租约读取、回收分片和过期任务，限制磁盘用量。录制沿用原存储。见[部署说明](docs/preview-plaza-2026-12-16.md)。
+- [x] Dashboard 修改已有配置和 JSON 直接编辑均验证当前管理员令牌，支持密钥保留、版本冲突检查和原子保存。见[配置说明](docs/configuration.md)。
+- [x] 319 个测试通过，Web/API 构建、类型、边界、部署检查和针对修改文件的 Web lint 通过。
+- [ ] 线上验证 Egress 共享卷、实际首帧、停止回收、预览不再上传云端和录制独立性。

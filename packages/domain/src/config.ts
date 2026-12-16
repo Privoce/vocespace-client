@@ -37,6 +37,8 @@ export interface BillingConf {
 }
 
 export interface PreviewConf {
+  storage: 'local' | 's3';
+  local: typeof runtimeDefaults.preview.local;
   enabled: boolean;
   rendererBaseUrl: string;
   s3Endpoint: string;
@@ -373,6 +375,7 @@ export const isDefaultVocespaceConfig = (
 // 2k, 30fps, 3Mbps
 export const DEFAULT_VOCESPACE_CONFIG: ResolvedVocespaceConfig = {
   ...runtimeDefaults,
+  preview: { ...runtimeDefaults.preview, storage: 's3' },
   livekit: {
     key: 'apikey',
     secret: 'secret',

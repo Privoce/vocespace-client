@@ -146,3 +146,7 @@ apps/web/public/license/
 !/apps/mobile/tests/meeting-drawing-lock.test.tsx
 
 !/scripts/tests/native-discovery-presence.test.ts
+
+preview-cache/
+!/scripts/tests/local-preview.test.ts
+!/tests/dashboard-config-editor.test.tsx

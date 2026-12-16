@@ -141,6 +141,16 @@ export function DashboardSurface({ model }: { model: DashboardModel }) {
         {menuTab === 'drive' && (
           <DashboardDrive
             onSubmit={handleSetupConf}
+            onSaved={(tokenChanged) => {
+              if (tokenChanged) {
+                clearVerified();
+                setHostToken('');
+                setIsHostManager(false);
+              }
+              messageApi.success(t('dashboard.conf.success.update'));
+              setMenuTab('home');
+              void fetchAllData();
+            }}
             loading={initializingConf}
             conf={conf}
             initialized={conf?.initialized}

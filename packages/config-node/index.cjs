@@ -50,6 +50,16 @@ function normalizeConfiguration(value) {
   for (const [name, value] of [['api.uploadLimitBytes', conf.deployment.api.uploadLimitBytes], ['preview.maxSources', conf.preview.maxSources]]) {
     if (!Number.isInteger(value) || value <= 0) throw new Error(`Invalid ${name}`);
   }
+  if (!['local', 's3'].includes(conf.preview.storage)) throw new Error('Invalid preview.storage');
+  const local = conf.preview.local;
+  if (!local.directory.trim() || path.resolve(local.directory) === path.parse(path.resolve(local.directory)).root ||
+      !/^\/(?:[\w.-]+\/)*[\w.-]+$/.test(local.egressDirectory) ||
+      local.egressDirectory.split('/').some(part => part === '.' || part === '..')) {
+    throw new Error('Invalid preview cache directory');
+  }
+  for (const [field, min] of Object.entries({ maxSizeMB: 1, minFreeDiskGB: 1, segmentRetentionSeconds: 15, idleTimeoutSeconds: 10, orphanTimeoutSeconds: 60 })) {
+    if (!Number.isSafeInteger(local[field]) || local[field] < min) throw new Error('Invalid preview.local.' + field);
+  }
   if (conf.deployment.basePath && !/^\/[A-Za-z0-9_/-]*[A-Za-z0-9_-]$/.test(conf.deployment.basePath)) throw new Error('Invalid deployment.basePath');
   for (const [name, value] of [
     ['deployment.publicOrigin', conf.deployment.publicOrigin], ['deployment.web.apiUrl', conf.deployment.web.apiUrl],

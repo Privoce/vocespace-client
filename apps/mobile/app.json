@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.privoce.vocespace",
       "appleTeamId": "355Y8J4TGX",
-      "buildNumber": "9"
+      "buildNumber": "10"
     },
     "android": {
       "package": "com.vocespace",

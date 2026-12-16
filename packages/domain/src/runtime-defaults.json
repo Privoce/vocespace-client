@@ -10,7 +10,22 @@
   },
   "account": { "publicUrl": "", "supabase": { "url": "", "publishableKey": "", "serviceRoleKey": "" }, "platformJwtSecret": "" },
   "billing": { "licenseSecret": "", "stripe": { "enabled": false, "secretKey": "", "webhookSecret": "", "siteUrl": "https://vocespace.com" } },
-  "preview": { "enabled": false, "rendererBaseUrl": "", "s3Endpoint": "", "maxSources": 3 },
+  "preview": {
+    "enabled": false,
+    "rendererBaseUrl": "",
+    "s3Endpoint": "",
+    "maxSources": 3,
+    "storage": "s3",
+    "local": {
+      "directory": "preview-cache",
+      "egressDirectory": "/out/preview-cache",
+      "maxSizeMB": 1024,
+      "minFreeDiskGB": 10,
+      "segmentRetentionSeconds": 30,
+      "idleTimeoutSeconds": 15,
+      "orphanTimeoutSeconds": 600
+    }
+  },
   "analytics": { "enabled": false, "url": "https://rds.vocespace.com", "websiteId": "d2fe7209-e79d-45cc-8c0d-20b5f6035ce7" },
   "debug": { "datadogClientToken": "", "datadogSite": "" }
 }

@@ -1563,6 +1563,12 @@ export default {
       },
     },
     drive: {
+      direct: 'Edit JSON',
+      format: 'Format',
+      save: 'Save configuration',
+      invalid: 'Check the JSON syntax, required fields and configuration values.',
+      conflict: 'The file changed. Copy your edits and reopen the file before saving.',
+      hint: 'Keep ******** to preserve an existing secret, or enter a replacement.',
       title: 'Initialize VoceSpace Config',
       desc: 'No usable vocespace.conf.json was found. Fill out this guide and VoceSpace will create it for you.',
       alert:

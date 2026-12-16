@@ -19,6 +19,17 @@ export const getConf = async (hostToken?: string) => {
   });
 };
 
+export const editConfiguration = (token: string, update?: { config: unknown; revision: string }) => {
+  const url = new URL(CONF_API_URL, window.location.origin);
+  url.searchParams.set('editor', 'true');
+  return apiFetch(url.toString(), {
+    method: update ? 'POST' : 'GET',
+    headers: { 'x-vocespace-host-token': token, 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: update ? JSON.stringify(update) : undefined,
+  });
+};
+
 export const checkHostToken = async (hostToken: string) => {
   const url = new URL(CONF_API_URL, window.location.origin);
   url.searchParams.append('check', 'true');

@@ -1,4 +1,5 @@
 // 获取动态配置
+import { readEditor, saveEditor } from '../lib/server/config-editor';
 import { ApiRequest, ApiResponse } from '../http';
 import {
   getConfig,
@@ -17,7 +18,21 @@ import { UpdateCreateSpaceConfBody } from '@vocespace/domain/requests/conf';
 import { authorizeConfigMutation, verifyHostToken } from '../lib/server/host-authorization';
 import { HostAuthorizationError } from '@vocespace/server-core';
 
+async function editor(request: ApiRequest) {
+  const reply = (status: number, value: unknown = { success: status === 200 }) =>
+    ApiResponse.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
+  const body = request.method === 'POST' ? await request.json().catch(() => null) : null;
+  if (!verifyHostToken(request.headers.get('x-vocespace-host-token'))) return reply(403);
+  try {
+    if (request.method === 'GET') return reply(200, readEditor());
+    return reply(saveEditor(body));
+  } catch {
+    return reply(500);
+  }
+}
+
 export async function GET(request: ApiRequest) {
+  if (request.nextUrl.searchParams.has('editor')) return editor(request);
   const hostToken = request.headers.get('x-vocespace-host-token') ?? request.nextUrl.searchParams.get('hostToken');
   if (hostToken && !verifyHostToken(hostToken)) {
     return ApiResponse.json({ code: 'ADMIN_REQUIRED', message: 'Request failed' }, { status: 403 });
@@ -39,6 +54,7 @@ export async function GET(request: ApiRequest) {
 }
 
 export async function POST(request: ApiRequest) {
+  if (request.nextUrl.searchParams.has('editor')) return editor(request);
   const isUpdateLicense = request.nextUrl.searchParams.get('license');
   const isUpdateAI = request.nextUrl.searchParams.get('ai');
   const isUpdateSMTP = request.nextUrl.searchParams.get('smtp') === 'true';

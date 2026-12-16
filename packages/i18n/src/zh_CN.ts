@@ -1495,6 +1495,12 @@ export default {
       },
     },
     drive: {
+      direct: '直接编辑 JSON',
+      format: '格式化',
+      save: '保存配置',
+      invalid: '请检查 JSON 格式、必填项和配置值。',
+      conflict: '文件已被修改，请复制需要保留的改动，重新打开后再保存。',
+      hint: '******** 代表已保存的密钥，保持不变即可保留原值。输入新值可替换。',
       title: '初始化 VoceSpace 配置',
       desc: '当前还没有可用的 vocespace.conf.json。按照引导填写后将自动生成配置文件。',
       alert: '这里会把你填写的内容直接写入项目根目录下的 vocespace.conf.json。',

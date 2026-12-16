@@ -26,3 +26,31 @@ Mobile 与 Platform 从 LiveKit 列出房间，跳过明确为零人的房间，
 自动测试 73 个文件、312 项通过。全项目、Mobile、Platform、API 类型检查、Platform 定向 lint、导入边界、API 构建、部署配置检查和 git diff --check 通过。自动验证使用模拟媒体与存储，不含生产测量。
 
 真机回归时分别记录冷启动（无已有 Egress）和热启动（复用同一源），每个平台、每种条件至少测 10 次。开启原有统计时，Mobile 的 space_preview 事件在 playing 阶段用 elapsed_ms 记录本次激活到首帧的耗时，包含滑动停稳等待，自动重试会重新计时。另用同步秒表同时拍摄发布端与观看端，计算画面时间差的 P95。记录切后台或断网 5 秒后的追平时间和播放期间卡顿占比。P0 目标为首帧不超过 2.5 秒、端到端 P95 不超过 4 秒、恢复不超过 2 秒、卡顿占比不超过 0.5%。上述均为目标，尚无真机测量结果。
+
+## 2026-12-17 本地 HLS 部署
+
+旧配置省略 `preview.storage` 时沿用 `s3`。切到 `local` 只影响预览。保留原来的 `preview.rendererBaseUrl`、LiveKit、Redis 和录制 S3 设置。在现有 preview 对象内合并以下字段。
+
+```json
+{
+  "enabled": true,
+  "storage": "local",
+  "maxSources": 2,
+  "local": {
+    "directory": "preview-cache",
+    "egressDirectory": "/out/preview-cache",
+    "maxSizeMB": 1024,
+    "minFreeDiskGB": 10,
+    "segmentRetentionSeconds": 30,
+    "idleTimeoutSeconds": 15,
+    "orphanTimeoutSeconds": 600
+  }
+}
+```
+
+1. 使用单个 API 数据目录并启用 worker。提前创建缓存目录，只允许 API 和 Egress 读写、删除。不要放入 Web 静态目录。相对路径基于 API 启动后的 `deployment.dataDir`。
+2. API 和每个 Egress 实例必须读写同一个目录。例子中可把宿主机 `/var/vocespace/main/api-data/preview-cache` 绑定到容器 `/out/preview-cache`。若已有 `/root/livekit-egress:/out`，也可在该挂载下建子目录，并将服务器上的 `preview.local.directory` 设为 `/root/livekit-egress/preview-cache`，前提是 API 有访问权限。两种方式选一种。在容器写入测试文件，确认 API 用户可读且可删除。
+3. 检查 [LiveKit Egress 存储回退逻辑](https://github.com/livekit/egress/blob/main/pkg/config/storage.go)。本地任务不携带上传目标，Egress 服务必须允许本地存储，且不能配置默认云上传。切换前确认没有其他依赖默认上传的任务。先停止旧预览，再切换配置，避免旧任务继续上传。已有 S3 对象和待清理队列不会在本地模式下处理。
+4. 发起一次预览，确认 `hls-<UUID>/live.m3u8` 和 TS 分片持续更新，S3 无新增预览对象。通过带租约的预览 API 验证播放。目录不存在、没有剩余容量时拒绝新源。任务启动 30 秒后仍没有更新的直播列表时，worker 将停止该源。
+5. worker 每 15 秒巡检一次，删除已超过保留时间且未被直播列表引用的分片。达到磁盘或缓存阈值会停止预览，阈值有巡检延迟。无观看请求 15 秒后停止任务，停止后再保留 30 秒。Redis 清理记录在 `v1:preview:local-cleanup`，无任务记录的目录按最后修改时间保留 600 秒。只处理专用目录下约定的列表和分片。
+6. 回退前先关闭预览并等本地任务清理完成，再切回 `s3`。需先确认桶可访问且有配额。录制仍使用原有 S3 配置。

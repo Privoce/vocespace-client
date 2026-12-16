@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { editConfiguration } from '@/lib/api/conf';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -14,6 +15,8 @@ import {
   Typography,
   message,
   Result,
+  Modal,
+  Spin,
 } from 'antd';
 import {
   DEFAULT_VOCESPACE_CONFIG,
@@ -58,6 +61,7 @@ const buildConfigFromReadable = (readable?: ReadableConf | null): VocespaceConfi
 };
 
 interface DashboardDriveProps {
+  onSaved: (tokenChanged: boolean) => void;
   onSubmit: (conf: VocespaceConfig) => Promise<void>;
   loading?: boolean;
   /**
@@ -74,23 +78,124 @@ interface DashboardDriveProps {
   onCancel?: () => void;
 }
 
-export const DashboardDrive: React.FC<DashboardDriveProps> = ({
-  onSubmit,
-  loading = false,
-  conf,
-  initialized,
-  onCancel,
-}) => {
+export const DashboardDrive: React.FC<DashboardDriveProps> = (props) => {
   const { t } = useI18n();
   const [messageApi, contextHolder] = message.useMessage();
-  const [current, setCurrent] = useState(0);
-  const [config, setConfig] = useState<VocespaceConfig>(() => buildConfigFromReadable(conf));
-  // 前置检测确认态：已初始化过的配置，先询问用户是否需要修改
-  const [confirmedModify, setConfirmedModify] = useState(false);
+  const [mode, setMode] = useState<'wizard' | 'json'>();
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [document, setDocument] = useState<{ config: VocespaceConfig; revision: string }>();
 
-  useEffect(() => {
-    setConfig(buildConfigFromReadable(conf));
-  }, [conf]);
+  const open = async () => {
+    if (busy || !token.trim()) return;
+    setBusy(true);
+    try {
+      const response = await editConfiguration(token.trim());
+      if (!response.ok) throw new Error();
+      setDocument(await response.json());
+    } catch {
+      messageApi.error(t('dashboard.verify_or_load_failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (config: VocespaceConfig) => {
+    if (!document || busy) return;
+    setBusy(true);
+    try {
+      const result = await editConfiguration(token.trim(), { config, revision: document.revision });
+      if (result.ok) {
+        setDocument(undefined);
+        setToken('');
+        setMode(undefined);
+        props.onSaved(config.hostToken !== document.config.hostToken);
+      } else if (result.status === 403) {
+        messageApi.error(t('dashboard.host_token_verify_failed'));
+      } else if (result.status === 409) {
+        messageApi.error(t('dashboard.drive.conflict'));
+      } else if (result.status === 400) {
+        messageApi.error(t('dashboard.drive.invalid'));
+      } else throw new Error();
+    } catch {
+      messageApi.error(t('dashboard.conf.error.update'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (props.initialized === undefined) return <Spin />;
+  if (!props.initialized) return <Guide {...props} initial={buildConfigFromReadable(props.conf)} />;
+  return (
+    <>
+      {contextHolder}
+      {document ? (
+        <Guide
+          {...props}
+          initial={document.config}
+          direct={mode === 'json'}
+          onSubmit={save}
+          loading={busy}
+        />
+      ) : (
+        <>
+          <Result
+            status="warning"
+            title={t('dashboard.drive.confirm_title')}
+            subTitle={t('dashboard.drive.confirm_desc')}
+            extra={[
+              <Button key="cancel" onClick={props.onCancel}>
+                {t('dashboard.drive.cancel')}
+              </Button>,
+              <Button key="json" onClick={() => setMode('json')}>
+                {t('dashboard.drive.direct')}
+              </Button>,
+              <Button key="wizard" type="primary" onClick={() => setMode('wizard')}>
+                {t('dashboard.drive.confirm_modify')}
+              </Button>,
+            ]}
+          />
+          <Modal
+            open={!!mode}
+            title={t('dashboard.drive.host_token')}
+            confirmLoading={busy}
+            okButtonProps={{ disabled: !token.trim() }}
+            onOk={open}
+            closable={!busy}
+            onCancel={() => {
+              if (!busy) {
+                setToken('');
+                setMode(undefined);
+              }
+            }}
+          >
+            <Input.Password
+              autoComplete="off"
+              value={token}
+              disabled={busy}
+              onChange={(e) => setToken(e.target.value)}
+              onPressEnter={open}
+            />
+          </Modal>
+        </>
+      )}
+    </>
+  );
+};
+
+function Guide({
+  initial,
+  direct,
+  initialized,
+  onSubmit,
+  loading,
+  onCancel,
+}: DashboardDriveProps & { initial: VocespaceConfig; direct?: boolean }) {
+  const { t } = useI18n();
+  const [messageApi, contextHolder] = message.useMessage();
+  const [current, setCurrent] = useState(direct ? 3 : 0);
+  const [config, setConfig] = useState(initial);
+  const [draft, setDraft] = useState(() => JSON.stringify(initial, null, 2));
 
   const steps = useMemo(
     () => [
@@ -138,6 +243,7 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
     if (!validateStep()) {
       return;
     }
+    if (current === 2) setDraft(JSON.stringify(config, null, 2));
     setCurrent((value) => Math.min(value + 1, steps.length - 1));
   };
 
@@ -145,46 +251,25 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
     setCurrent((value) => Math.max(value - 1, 0));
   };
 
+  const parse = (): VocespaceConfig | undefined => {
+    try {
+      const parsed = JSON.parse(draft);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+      return parsed;
+    } catch {
+      messageApi.error(t('dashboard.drive.invalid'));
+    }
+  };
+
   const submit = async () => {
-    if (!config.license.trim()) {
+    const data = parse();
+    if (!data) return;
+    if (!initialized && (typeof data.license !== 'string' || !data.license.trim())) {
       messageApi.error(t('dashboard.drive.validation.license'));
       return;
     }
-    await onSubmit(config);
+    await onSubmit(data);
   };
-
-  // 前置检测：服务器已配置过 vocespace.conf.json 时，先询问用户是否需要修改
-  if (initialized === true && !confirmedModify) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingTop: 40,
-        }}
-      >
-        {contextHolder}
-        <Result
-          status="warning"
-          title={t('dashboard.drive.confirm_title')}
-          subTitle={
-            <Paragraph style={{ color: 'rgba(255,255,255,0.72)' }}>
-              {t('dashboard.drive.confirm_desc')}
-            </Paragraph>
-          }
-          extra={
-            <>
-              {onCancel && <Button onClick={onCancel}>{t('dashboard.drive.cancel')}</Button>}
-              <Button type="primary" onClick={() => setConfirmedModify(true)}>
-                {t('dashboard.drive.confirm_modify')}
-              </Button>
-            </>
-          }
-        ></Result>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -198,10 +283,10 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
       <Space orientation="vertical" size={20} style={{ width: '100%' }}>
         <div>
           <Title level={2} style={{ color: '#fff', marginBottom: 8 }}>
-            {t('dashboard.drive.title')}
+            {initialized ? 'vocespace.conf.json' : t('dashboard.drive.title')}
           </Title>
           <Paragraph style={{ color: 'rgba(255,255,255,0.72)', marginBottom: 0 }}>
-            {t('dashboard.drive.desc')}
+            {initialized ? t('dashboard.drive.hint') : t('dashboard.drive.desc')}
           </Paragraph>
         </div>
 
@@ -213,14 +298,16 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
           closable
         ></Alert>
 
-        <Card>
-          <Steps
-            current={current}
-            items={steps.map((title) => ({
-              title: <span style={{ color: '#ffffffc0' }}>{title}</span>,
-            }))}
-          ></Steps>
-        </Card>
+        {!direct && (
+          <Card>
+            <Steps
+              current={current}
+              items={steps.map((title) => ({
+                title: <span style={{ color: '#ffffffc0' }}>{title}</span>,
+              }))}
+            ></Steps>
+          </Card>
+        )}
 
         {current === 0 && (
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -430,15 +517,12 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
         {current === 3 && (
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
             <Input.TextArea
-              rows={16}
-              value={JSON.stringify(config, null, 2)}
-              onChange={(e) => {
-                try {
-                  setConfig(JSON.parse(e.target.value) as VocespaceConfig);
-                } catch (_e) {
-                  // keep editing text until valid json
-                }
-              }}
+              rows={direct ? 24 : 16}
+              spellCheck={false}
+              autoComplete="off"
+              style={{ fontFamily: 'monospace', lineHeight: 1.6, tabSize: 2 }}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
             ></Input.TextArea>
             <Paragraph style={{ marginBottom: 0, color: 'rgba(255,255,255,0.72)' }}>
               {t('dashboard.drive.review_desc')}
@@ -453,7 +537,22 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
             gap: 12,
           }}
         >
-          {current !== 0 && <Button onClick={prev}>{t('dashboard.drive.prev')}</Button>}
+          {onCancel && (
+            <Button disabled={loading} onClick={onCancel}>
+              {t('dashboard.drive.cancel')}
+            </Button>
+          )}
+          {current === 3 && (
+            <Button
+              onClick={() => {
+                const data = parse();
+                if (data) setDraft(JSON.stringify(data, null, 2));
+              }}
+            >
+              {t('dashboard.drive.format')}
+            </Button>
+          )}
+          {!direct && current !== 0 && <Button onClick={prev}>{t('dashboard.drive.prev')}</Button>}
           <Space>
             {current < steps.length - 1 ? (
               <Button type="primary" onClick={next}>
@@ -461,7 +560,7 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
               </Button>
             ) : (
               <Button type="primary" loading={loading} onClick={submit}>
-                {t('dashboard.drive.submit')}
+                {initialized ? t('dashboard.drive.save') : t('dashboard.drive.submit')}
               </Button>
             )}
           </Space>
@@ -469,4 +568,4 @@ export const DashboardDrive: React.FC<DashboardDriveProps> = ({
       </Space>
     </div>
   );
-};
+}

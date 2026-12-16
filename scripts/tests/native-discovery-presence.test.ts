@@ -1,4 +1,8 @@
 // @vitest-environment node
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { normalizeConfiguration } from '@vocespace/config-node';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_PARTICIPANT_SETTINGS, DEFAULT_SPACE_INFO } from '@vocespace/domain/space';
 
@@ -7,16 +11,20 @@ const state = vi.hoisted(() => ({
   rooms: vi.fn(),
   participants: vi.fn(),
   startEgress: vi.fn(),
+  localDirectory: '',
   jobs: new Map<string, string>(),
   identities: {} as Record<string, string>,
 }));
 vi.mock('../../services/api/lib/server/config', () => ({ getConfig: () => ({
   livekit: { url: 'wss://rtc.invalid', key: 'fixture', secret: 'fixture' },
-  preview: { enabled: true, maxSources: 2, rendererBaseUrl: 'https://preview.invalid' },
-  s3: { bucket: 'fixture', accessKey: 'fixture', secretKey: 'fixture', region: 'fixture' },
+  preview: state.localDirectory ? normalizeConfiguration({ preview: {
+    enabled: true, storage: 'local', rendererBaseUrl: 'https://preview.invalid',
+    local: { directory: state.localDirectory, minFreeDiskGB: 1 },
+  } }).preview : { enabled: true, maxSources: 2, rendererBaseUrl: 'https://preview.invalid' },
+  s3: state.localDirectory ? undefined : { bucket: 'fixture', accessKey: 'fixture', secretKey: 'fixture', region: 'fixture' },
 }) }));
 vi.mock('../../services/api/node_modules/livekit-server-sdk', () => ({
-  SegmentedFileOutput: class {},
+  SegmentedFileOutput: class { constructor(options: object) { Object.assign(this, options); } },
   S3Upload: class {},
   EncodingOptions: class {},
   ParticipantInfo_State: { ACTIVE: 2 },
@@ -183,4 +191,22 @@ it('starts independent rooms concurrently while keeping the slot limit and a sin
   }
   expect((await first)?.id).toBe((await same)?.id);
   expect(state.startEgress).toHaveBeenCalledTimes(2);
+});
+
+it('starts local HLS with a per-job container path and no S3 credentials or upload destination', async () => {
+  state.spaces = { live: space('user') };
+  state.participants.mockResolvedValue([{ identity: 'user', state: 2, kind: 0 }]);
+  state.startEgress.mockResolvedValue({ egressId: 'local' });
+  state.localDirectory = mkdtempSync(join(tmpdir(), 'vs-local-source-'));
+  try {
+    const job = await ensurePreview('live');
+    expect(job?.storage).toBe('local');
+    const { segments } = state.startEgress.mock.calls[0][1];
+    expect(segments.filenamePrefix).toBe('/out/preview-cache/hls-' + job?.id + '/segment');
+    expect(segments.livePlaylistName).toBe('live.m3u8');
+    expect(segments.output).toBeUndefined();
+  } finally {
+    rmSync(state.localDirectory, { recursive: true, force: true });
+    state.localDirectory = '';
+  }
 });

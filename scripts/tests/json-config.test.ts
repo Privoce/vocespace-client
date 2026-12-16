@@ -106,3 +106,36 @@ it('Expo receives only the public mobile/analytics projection', () => {
   expect(JSON.stringify(output)).not.toContain('secret-server');
   expect(output).toMatchObject({ extra: { vocespace: { mobile: { apiUrl: 'https://vocespace.com' } } } });
 });
+
+it('requires the current host header for editor reads and writes and preserves masked secrets', async () => {
+  const original = { ...DEFAULT_VOCESPACE_CONFIG, hostToken: 'fixture-auth', extra: { x: 1 },
+    s3: { bucket: 'fixture', accessKey: 'fixture-access', secretKey: 'fixture-secret', region: 'fixture' } };
+  fs.writeFileSync(file, JSON.stringify(original));
+  setConfigPath(file);
+  const { GET, POST } = await import('../../services/api/handlers/conf');
+  const { ApiRequest } = await import('../../services/api/http');
+  const endpoint = 'https://app.invalid/api/conf?editor=true';
+  const read = (token: string) => GET(new ApiRequest(endpoint, { headers: { 'x-vocespace-host-token': token } }));
+  const write = (token: string, body: unknown) => POST(new ApiRequest(endpoint, {
+    method: 'POST', headers: { 'x-vocespace-host-token': token }, body: JSON.stringify(body),
+  }));
+  expect((await read('')).status).toBe(403);
+  expect((await GET(new ApiRequest(endpoint + '&hostToken=fixture-auth'))).status).toBe(403);
+  const response = await read('fixture-auth');
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  const doc = await response.json();
+  expect(JSON.stringify(doc)).not.toMatch(/fixture-(auth|access|secret)/);
+  doc.config.preview.storage = 'local';
+  expect((await write('wrong', doc)).status).toBe(403);
+  expect((await write('fixture-auth', { ...doc, config: {} })).status).toBe(400);
+  expect((await write('fixture-auth', doc)).status).toBe(200);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({
+    ...original, preview: { ...original.preview, storage: 'local' },
+  });
+  expect((await write('fixture-auth', doc)).status).toBe(409);
+  const next = await (await read('fixture-auth')).json();
+  next.config.hostToken = 'fixture-replacement';
+  expect((await write('fixture-replacement', next)).status).toBe(403);
+  expect((await write('fixture-auth', next)).status).toBe(200);
+  expect((await read('fixture-auth')).status).toBe(403);
+});

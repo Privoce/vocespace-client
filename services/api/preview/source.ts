@@ -18,7 +18,9 @@ import { getSpaceRedisClient } from '../lib/server/space-redis';
 import { spaceRepository } from '../lib/server/space-repository';
 import { withMediaMember } from '../lib/server/media-lock';
 import { liveSpaceMembers } from '../lib/server/live-space-presence';
+import { inspectCache, localPrefix, playlistFresh, readLocalPreview } from './local';
 
+const LOCAL_CLEANUP = 'v1:preview:local-cleanup';
 const JOBS = 'v1:preview:jobs';
 const CLEANUP = 'v1:preview:cleanup';
 export const epochKey = (space: string) => `v1:preview:epoch:${space}`;
@@ -29,6 +31,7 @@ export const previewRedis = () => {
 };
 export interface PreviewJob {
   id: string;
+  storage?: 'local' | 's3';
   space: string;
   fingerprint: string;
   members: { id: string; name: string }[];
@@ -45,10 +48,9 @@ function config() {
   if (
     !conf.preview.enabled ||
     !renderer ||
-    !conf.s3?.bucket ||
-    !conf.s3.accessKey ||
-    !conf.s3.secretKey ||
-    !conf.s3.region ||
+    (conf.preview.storage === 'local' && conf.deployment?.api.workerEnabled === false) ||
+    (conf.preview.storage !== 'local' &&
+      (!conf.s3?.bucket || !conf.s3.accessKey || !conf.s3.secretKey || !conf.s3.region)) ||
     !conf.livekit.url ||
     !conf.livekit.key ||
     !conf.livekit.secret
@@ -63,7 +65,7 @@ function config() {
     base.hash
   )
     return null;
-  return { ...conf, s3: conf.s3, base };
+  return { ...conf, base };
 }
 export async function previewSnapshot(space: string) {
   const data = await spaceRepository.get(space);
@@ -90,8 +92,10 @@ const egressClient = () => {
   return new EgressClient(livekit.url.replace(/^ws/, 'http'), livekit.key, livekit.secret);
 };
 export async function validJob(job: PreviewJob) {
+  const conf = config();
   return (
-    !!config() &&
+    !!conf &&
+    (conf.preview.storage ?? 's3') === (job.storage ?? 's3') &&
     job.status !== 'stopping' &&
     Date.now() - job.createdAt < 20 * 60_000 &&
     (await previewSnapshot(job.space))?.fingerprint === job.fingerprint
@@ -130,7 +134,12 @@ async function stopJob(job: PreviewJob) {
     )
       await client.stopEgress(entry.egressId);
   }
-  await previewRedis().hset(CLEANUP, job.id, String(Date.now() + 120_000));
+  const local = job.storage === 'local';
+  await previewRedis().hset(
+    local ? LOCAL_CLEANUP : CLEANUP,
+    job.id,
+    String(Date.now() + (local ? 30_000 : 120_000)),
+  );
   await previewRedis().hdel(JOBS, job.id);
 }
 export async function ensurePreview(space: string): Promise<PreviewJob | null> {
@@ -142,7 +151,10 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
       (raw) => JSON.parse(raw) as PreviewJob,
     );
     for (const job of jobs.filter((job) => job.space === space)) {
-      let healthy = job.status === 'active' && Date.now() - job.createdAt < 20 * 60_000 &&
+      let healthy =
+        (job.storage ?? 's3') === (conf.preview.storage ?? 's3') &&
+        job.status === 'active' &&
+        Date.now() - job.createdAt < 20 * 60_000 &&
         snapshot.fingerprint === job.fingerprint;
       if (healthy && Date.now() - (job.healthCheckedAt || job.createdAt) > 30_000) {
         healthy =
@@ -159,9 +171,12 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
       }
       await stopJob(job);
     }
+    const local = conf.preview.storage === 'local';
+    if (local && !(await inspectCache(conf.preview.local).catch(() => false))) return null;
     const limit = Math.max(1, Math.min(20, conf.preview.maxSources));
     const job: PreviewJob = {
       id: randomUUID(),
+      storage: conf.preview.storage ?? 's3',
       space,
       ...snapshot,
       key: randomBytes(32).toString('hex'),
@@ -172,30 +187,40 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
     // Reserve capacity atomically across spaces without serializing slow Egress calls.
     const reserved = await previewRedis().eval(
       "if redis.call('HLEN',KEYS[1]) >= tonumber(ARGV[1]) then return 0 end " +
-      "return redis.call('HSET',KEYS[1],ARGV[2],ARGV[3])",
-      1, JOBS, limit, job.id, JSON.stringify(job),
+        "return redis.call('HSET',KEYS[1],ARGV[2],ARGV[3])",
+      1,
+      JOBS,
+      limit,
+      job.id,
+      JSON.stringify(job),
     );
     if (reserved !== 1) return null;
     try {
+      const s3 = local ? undefined : conf.s3;
       const result = await egressClient().startWebEgress(
         rendererUrl(job),
         {
           segments: new SegmentedFileOutput({
-            filenamePrefix: `vocespace-preview/${job.id}/segment`,
+            disableManifest: local,
+            filenamePrefix: local
+              ? localPrefix(conf.preview.local, job.id)
+              : `vocespace-preview/${job.id}/segment`,
             playlistName: 'index.m3u8',
             livePlaylistName: 'live.m3u8',
             segmentDuration: 1,
-            output: {
-              case: 's3',
-              value: new S3Upload({
-                accessKey: conf.s3.accessKey,
-                secret: conf.s3.secretKey,
-                bucket: conf.s3.bucket,
-                region: conf.s3.region,
-                endpoint: conf.preview.s3Endpoint || '',
-                forcePathStyle: true,
-              }),
-            },
+            output: s3
+              ? {
+                  case: 's3',
+                  value: new S3Upload({
+                    accessKey: s3.accessKey,
+                    secret: s3.secretKey,
+                    bucket: s3.bucket,
+                    region: s3.region,
+                    endpoint: conf.preview.s3Endpoint || '',
+                    forcePathStyle: true,
+                  }),
+                }
+              : undefined,
           }),
         },
         {
@@ -226,19 +251,49 @@ export async function reconcilePreviews() {
   const jobs = Object.values(await previewRedis().hgetall(JOBS)).map(
     (raw) => JSON.parse(raw) as PreviewJob,
   );
+  const conf = getConfig();
+  const local = conf.preview.storage === 'local';
+  const idle = local ? conf.preview.local.idleTimeoutSeconds * 1000 : 45_000;
+  let capacity = true;
+  if (local) {
+    try {
+      const redis = previewRedis();
+      const ended = new Map(
+        Object.entries(await redis.hgetall(LOCAL_CLEANUP)).map(([id, due]) => [id, Number(due)]),
+      );
+      const active = new Set(jobs.map((job) => job.id));
+      const now = Date.now();
+      capacity = await inspectCache(conf.preview.local, active, ended);
+      for (const [id, due] of ended) {
+        if (due <= now && !active.has(id)) await redis.hdel(LOCAL_CLEANUP, id);
+      }
+    } catch {
+      capacity = false;
+      console.error('Preview cache unavailable. Check mount and permissions.');
+    }
+  }
   for (const candidate of jobs) {
     try {
       await withMediaMember('__preview__', candidate.space, async () => {
         const job = await readJob(candidate.id);
-        if (job && (job.status !== 'active' || Date.now() - job.lastViewedAt > 45_000 ||
-          !(await validJob(job)))) await stopJob(job);
+        if (
+          job &&
+          (job.status !== 'active' ||
+            !capacity ||
+            Date.now() - job.lastViewedAt > idle ||
+            (local &&
+              job.storage === 'local' &&
+              Date.now() - job.createdAt > 30_000 &&
+              !(await playlistFresh(conf.preview.local, job.id))) ||
+            !(await validJob(job)))
+        )
+          await stopJob(job);
       });
     } catch {
       /* Persisted stopping jobs retry; no capability or upstream error is logged. */
     }
   }
-  const conf = getConfig();
-  if (conf.s3) {
+  if (!local && conf.s3) {
     const storage = new S3Client({
       region: conf.s3.region,
       endpoint: conf.preview.s3Endpoint || undefined,
@@ -276,14 +331,20 @@ let pool: { key: string; client: S3Client } | undefined;
 const pendingObjects = new Map<string, Promise<Uint8Array>>();
 export async function previewObject(job: PreviewJob, name: string) {
   const conf = config();
-  if (!conf) throw new Error('PREVIEW_UNAVAILABLE');
+  if (!conf || (job.storage ?? 's3') !== (conf.preview.storage ?? 's3'))
+    throw new Error('PREVIEW_UNAVAILABLE');
+  if (conf.preview.storage === 'local') return readLocalPreview(conf.preview.local, job.id, name);
+  if (!conf.s3) throw new Error('PREVIEW_UNAVAILABLE');
+  const bucket = conf.s3.bucket;
   const options = {
     region: conf.s3.region,
     endpoint: conf.preview.s3Endpoint || undefined,
     forcePathStyle: true,
     credentials: { accessKeyId: conf.s3.accessKey, secretAccessKey: conf.s3.secretKey },
   };
-  const key = createHash('sha256').update(JSON.stringify([options, conf.s3.bucket])).digest('hex');
+  const key = createHash('sha256')
+    .update(JSON.stringify([options, conf.s3.bucket]))
+    .digest('hex');
   if (pool?.key !== key) {
     pool?.client.destroy();
     pool = { key, client: new S3Client(options) };
@@ -294,7 +355,7 @@ export async function previewObject(job: PreviewJob, name: string) {
   if (pending) return pending;
   const request = (async () => {
     const response = await client.send(
-      new GetObjectCommand({ Bucket: conf.s3.bucket, Key: `vocespace-preview/${job.id}/${name}` }),
+      new GetObjectCommand({ Bucket: bucket, Key: `vocespace-preview/${job.id}/${name}` }),
       { abortSignal: AbortSignal.timeout(8000) },
     );
     if (!response.Body || !response.ContentLength || response.ContentLength > 8 * 1024 * 1024)
