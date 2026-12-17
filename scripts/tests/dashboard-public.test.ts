@@ -115,3 +115,15 @@ it('preserves default limits and the separate cleanup page size bound', async ()
   await expect(GET(new ApiRequest('https://meeting.invalid/api/space?cleanupRecords=true&pageSize=200')))
     .rejects.toBeInstanceOf(ContractError);
 });
+
+it('skips body parsing for Dashboard GETs but still rejects malformed JSON writes', async () => {
+  const url = 'https://meeting.invalid/api/conf?editor=true';
+  const headers = { 'content-type': 'application/json', 'x-vocespace-request': '1' };
+  const read = new ApiRequest(url, { headers });
+  // The editor handler verifies the host token after the shared request guard.
+  expect(await authorizeRequest(read, '/api/conf')).toBe(read);
+  const write = new ApiRequest(url, { method: 'POST', headers, body: '{' });
+  await expect(authorizeRequest(write, '/api/conf')).rejects.toMatchObject({
+    status: 400, code: 'INVALID_JSON',
+  });
+});

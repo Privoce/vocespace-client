@@ -37,10 +37,11 @@ export async function authorizeRequest(request: ApiRequest, path: string) {
     throw new AccessError(403, 'ORIGIN_DENIED');
   }
   let body: Record<string, any> = {};
-  if (request.headers.get('content-type')?.includes('application/json')) {
+  const contentType = method === 'GET' || method === 'HEAD' ? null : request.headers.get('content-type');
+  if (contentType?.includes('application/json')) {
     try { body = await request.clone().json(); } catch { throw new AccessError(400, 'INVALID_JSON'); }
     if (!body || Array.isArray(body) || typeof body !== 'object') throw new AccessError(400, 'INVALID_BODY');
-  } else if (request.headers.get('content-type')?.includes('multipart/form-data')) {
+  } else if (contentType?.includes('multipart/form-data')) {
     const form = await request.clone().formData();
     body = Object.fromEntries(form);
   }
@@ -159,7 +160,7 @@ export async function authorizeRequest(request: ApiRequest, path: string) {
     if (['update','delete'].includes(q.get('childRoom') || '') && !manager && !owns) throw new AccessError(403, 'ROOM_OWNER_REQUIRED');
     if (child?.isPrivate && !manager && !owns && !child.participants.includes(id)) throw new AccessError(403, 'PRIVATE_ROOM');
   }
-  if (request.headers.get('content-type')?.includes('application/json')) {
+  if (contentType?.includes('application/json')) {
     return new ApiRequest(url, { method, headers: request.headers, body: JSON.stringify(body), signal: request.signal });
   }
   if (url.toString() !== request.url && ['GET', 'HEAD'].includes(method)) return new ApiRequest(url, { method, headers: request.headers, signal: request.signal });

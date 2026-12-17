@@ -19,6 +19,8 @@ try {
   const apiPort = await freePort(); const webPort = await freePort();
   const conf = JSON.parse(fs.readFileSync(path.join(workspace, 'vocespace.conf.example.json'), 'utf8'));
   conf.redis.enabled = false;
+  conf.livekit = { url: 'wss://rtc.invalid', key: 'fixture-key', secret: 'fixture-secret' };
+  conf.hostToken = 'fixture-editor-token';
   conf.deployment.basePath = '/config-test';
   conf.deployment.publicOrigin = `http://127.0.0.1:${webPort}`;
   Object.assign(conf.deployment.api, { host: '127.0.0.1', port: apiPort, workerEnabled: false });
@@ -48,6 +50,21 @@ try {
   const projected = await fetch(`${origin}/config-test/api/conf`);
   assert.equal(projected.status, 200);
   assert.ok(!(await projected.text()).includes('RUNTIME_SECRET_SENTINEL'));
+  const editorUrl = origin + '/config-test/api/conf?editor=true';
+  const headers = {
+    'x-vocespace-host-token': conf.hostToken,
+    'x-vocespace-request': '1',
+    'content-type': 'application/json',
+  };
+  // Older Dashboard builds send a JSON content type even on a bodyless GET.
+  const editor = await fetch(editorUrl, { headers });
+  const doc = await editor.json();
+  assert.equal(editor.status, 200, doc.code);
+  assert.equal(doc.config.hostToken, '********');
+  assert.equal(doc.config.account.supabase.serviceRoleKey, '********');
+  assert.equal((await fetch(editorUrl, { headers: { 'content-type': 'application/json' } })).status, 403);
+  assert.equal((await fetch(editorUrl, { method: 'POST', headers, body: '{' })).status, 400);
+  assert.equal((await fetch(editorUrl, { method: 'POST', headers, body: JSON.stringify(doc) })).status, 200);
   for (const route of ['/deleteAccount', '/legal/privacy']) {
     const response = await fetch(`${origin}/config-test${route}`);
     assert.equal(response.status, 200, route);

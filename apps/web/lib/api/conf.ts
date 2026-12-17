@@ -24,7 +24,10 @@ export const editConfiguration = (token: string, update?: { config: unknown; rev
   url.searchParams.set('editor', 'true');
   return apiFetch(url.toString(), {
     method: update ? 'POST' : 'GET',
-    headers: { 'x-vocespace-host-token': token, 'Content-Type': 'application/json' },
+    headers: {
+      'x-vocespace-host-token': token,
+      ...(update ? { 'Content-Type': 'application/json' } : {}),
+    },
     cache: 'no-store',
     body: update ? JSON.stringify(update) : undefined,
   });
