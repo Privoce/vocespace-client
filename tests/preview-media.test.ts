@@ -2,6 +2,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   object: vi.fn(),
+  touch: vi.fn(),
+  expire: vi.fn(),
   principal: { id: 'session' } as object | null,
   job: { id: 'job' },
   exists: true,
@@ -19,10 +21,11 @@ vi.mock('../services/api/preview/source', () => ({
   previewObject: fake.object,
   validJob: async () => true,
   readJob: async () => fake.job,
-  touchJob: async () => undefined,
+  touchJob: fake.touch,
   previewRedis: () => ({
     get: async () => JSON.stringify({ job: 'job', session: 'token', sessionId: 'session' }),
     set: async () => undefined,
+    expire: fake.expire,
     eval: async () => 1,
     exists: async () => fake.exists,
   }),
@@ -98,7 +101,10 @@ it('keeps the newest four complete TS segments with their timing and correct seq
   const response = await previewMediaEndpoint(request, id, 'live.m3u8');
   const playlist = await response.text();
   expect(playlist).toContain('#EXT-X-MEDIA-SEQUENCE:43');
-  expect(playlist).toContain('#EXT-X-START:TIME-OFFSET=-2.0');
+  expect(playlist).toContain('#EXT-X-START:TIME-OFFSET=-3.0');
+  const platform = new ApiRequest('https://meeting.invalid/api/platform/preview/media/' + id + '/live.m3u8');
+  expect(await (await previewMediaEndpoint(platform, id, 'live.m3u8')).text())
+    .toContain('#EXT-X-START:TIME-OFFSET=-2.0');
   expect(playlist.match(/s\d.ts/g)).toEqual(['s3.ts', 's4.ts', 's5.ts', 's6.ts']);
   expect(playlist).not.toContain('00:00:02Z');
   expect(playlist).toContain('00:00:03Z');
@@ -113,4 +119,18 @@ it('retries a missing segment during upload without caching the failure', async 
   const result = await previewMediaEndpoint(new ApiRequest('https://meeting.invalid/media'), id, 's.ts');
   expect(new Uint8Array(await result.arrayBuffer())).toEqual(new Uint8Array([42]));
   expect(fake.object).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a valid viewer active during buffering and refuses renewal by another session', async () => {
+  const renew = () => nativePreviewEndpoint(new ApiRequest(req().url, {
+    method: 'PUT',
+    body: JSON.stringify({ leaseId: id }),
+  }));
+  expect((await renew()).status).toBe(200);
+  expect(fake.touch).toHaveBeenCalledWith('job');
+  expect(fake.expire).toHaveBeenCalledTimes(2);
+  await expect(nativePreviewEndpoint(new ApiRequest(req().url, {
+    method: 'PUT', body: JSON.stringify({ leaseId: id }),
+  }), { token: 'other', principal: { id: 'other' } as any })).rejects.toMatchObject({ status: 403 });
+  expect(fake.touch).toHaveBeenCalledTimes(1);
 });

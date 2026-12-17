@@ -141,7 +141,7 @@ export function SpaceBrowser({
                           { opacity: preview.availability === 'ready' ? 1 : 0 },
                         ]}
                         nativeControls={false}
-                        contentFit="cover"
+                        contentFit="contain"
                         allowsPictureInPicture={false}
                         onFirstFrameRender={preview.firstFrame}
                       />

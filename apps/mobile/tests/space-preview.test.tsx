@@ -174,7 +174,7 @@ it('releases the lease and stops renewal when playback fails', async () => {
   unmount();
 });
 
-it('only catches up with headroom and does not count a frozen frame toward admission', async () => {
+it('keeps iOS at normal speed and allows manual join during a short stall', async () => {
   const { result, releasePreview, join, unmount } = setup();
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
   act(() => result.current.firstFrame());
@@ -182,16 +182,17 @@ it('only catches up with headroom and does not count a frozen frame toward admis
     fake.events.get('timeUpdate')?.({ currentTime: 10, currentOffsetFromLive: 5, bufferedPosition }),
   );
   tick(12);
-  expect(result.current.player.playbackRate).toBe(1.15);
+  expect(result.current.player.playbackRate).toBe(1);
   tick(10.3);
   expect(result.current.player.playbackRate).toBe(1);
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-  expect(releasePreview).toHaveBeenCalledWith('lease');
+  expect(releasePreview).not.toHaveBeenCalled();
   expect(join).not.toHaveBeenCalled();
   await act(async () => { result.current.join(); });
   expect(join).toHaveBeenCalledExactlyOnceWith('A', false);
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-  expect(fake.player.play).toHaveBeenCalledOnce();
+  expect(releasePreview).toHaveBeenCalledExactlyOnceWith('lease');
+  expect(fake.player.play).toHaveBeenCalledTimes(2);
   unmount();
 });
 

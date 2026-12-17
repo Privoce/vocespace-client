@@ -42,7 +42,7 @@ export function rewritePreviewPlaylist(playlist: string, assetUrl: (name: string
 }
 
 /** Trim only the classic TS output we understand. Keep maps, keys and discontinuities intact. */
-export function livePreviewWindow(playlist: string) {
+export function livePreviewWindow(playlist: string, offset: 2 | 3 = 2) {
   const lines = playlist.split(/\r?\n/);
   const first = lines.findIndex((line) => /^#EXT(?:INF:|-X-PROGRAM-DATE-TIME:)/.test(line));
   if (first < 1 || lines.some((line) => /^#EXT-X-(?:ENDLIST|START|MAP|PART|DISCONTINUITY|PLAYLIST-TYPE|BYTERANGE)/.test(line)))
@@ -72,6 +72,6 @@ export function livePreviewWindow(playlist: string) {
   const start = sequence < 0 ? 0 : Number(header[sequence].split(':')[1]);
   if (!Number.isSafeInteger(start + skip)) return playlist;
   header[sequence < 0 ? header.length : sequence] = '#EXT-X-MEDIA-SEQUENCE:' + (start + skip);
-  header.push('#EXT-X-START:TIME-OFFSET=-2.0');
+  if (duration > offset) header.push(`#EXT-X-START:TIME-OFFSET=-${offset}.0`);
   return [...header, ...segments.slice(skip).flat(), ''].join('\n');
 }

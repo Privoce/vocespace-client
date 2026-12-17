@@ -30,6 +30,7 @@ const subscribe = () => {
   }
 };
 function refreshTiles() {
+  const shares = new Set<HTMLElement>();
   for (const [identity, tile] of elements) {
     const participant = room.remoteParticipants.get(identity);
     const videos = Array.from(tile.querySelectorAll('video'));
@@ -38,7 +39,13 @@ function refreshTiles() {
     );
     for (const video of videos) video.style.display = video === visible ? 'block' : 'none';
     tile.querySelector('span')?.toggleAttribute('hidden', !!visible);
+    if (visible?.dataset.screen === 'true') shares.add(tile);
   }
+  // A landscape screen needs the full portrait canvas width. Keep audio attached.
+  for (const tile of elements.values()) tile.hidden = shares.size > 0 && !shares.has(tile);
+  const count = shares.size || elements.size;
+  document.getElementById('tiles')!.style.gridTemplateColumns =
+    count <= 2 ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))';
 }
 room.on(RoomEvent.TrackMuted, refreshTiles);
 room.on(RoomEvent.TrackUnmuted, refreshTiles);
@@ -57,8 +64,10 @@ room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
     media.setAttribute('playsinline', '');
     media.dataset.sid = publication.trackSid;
     // Prefer shared screen over camera when both are published, while retaining main-room audio.
-    if (track.source === Track.Source.ScreenShare) tile.prepend(media);
-    else tile.append(media);
+    if (track.source === Track.Source.ScreenShare) {
+      media.dataset.screen = 'true';
+      tile.prepend(media);
+    } else tile.append(media);
     refreshTiles();
   } else tile.append(media);
   void media.play().catch(() => undefined);
@@ -80,6 +89,7 @@ async function run() {
     document.getElementById('tiles')!.append(tile);
     elements.set(member.id, tile);
   }
+  refreshTiles();
   await room.connect(source.serverUrl, source.token, { autoSubscribe: false });
   subscribe();
   console.log('START_RECORDING');
@@ -99,6 +109,10 @@ async function run() {
   }, 1000);
 }
 void run().catch(stop);
-window.addEventListener('pagehide', () => {
-  void stop();
-});
+window.addEventListener(
+  'pagehide',
+  () => {
+    void stop();
+  },
+  { once: true },
+);

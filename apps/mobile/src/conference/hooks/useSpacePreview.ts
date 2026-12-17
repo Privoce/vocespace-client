@@ -6,6 +6,9 @@ import type { LocalSettings } from '../../settings/model';
 import type { useConference } from './useConference';
 import { createPreviewController } from '../preview-controller';
 
+// Keep the lease active before the local worker's 15-second idle cutoff.
+const RENEW_INTERVAL_MS = 8000;
+
 /** One independent HLS player for the visible page; it owns neither a LiveKit Room nor a chat socket. */
 export function useSpacePreview({
   model,
@@ -27,11 +30,10 @@ export function useSpacePreview({
     player.audioMixingMode = 'mixWithOthers';
     player.allowsExternalPlayback = false;
     player.staysActiveInBackground = false;
-    // Two one-second segments leave headroom for short upload delays.
-    // iOS's automatic stall avoidance can otherwise wait for a much larger live buffer.
+    // Real Egress segments can be ~1.5s. Leave enough room for two complete segments.
     player.bufferOptions = {
-      preferredForwardBufferDuration: 2,
-      waitsToMinimizeStalling: false,
+      preferredForwardBufferDuration: 4,
+      waitsToMinimizeStalling: Platform.OS === 'ios',
       minBufferForPlayback: 0.65,
     };
   });
@@ -133,19 +135,38 @@ export function useSpacePreview({
       void stop().catch(() => undefined);
       recovery.current = setTimeout(() => retry((value) => value + 1), delay);
     };
+    let resuming = false;
     const watch = () => {
       clearTimeout(watchdog);
-      watchdog = setTimeout(() => recover(new Error('PREVIEW_STALLED')), run.frame ? 5000 : 10000);
+      watchdog = setTimeout(
+        () => {
+          if (current.current !== run) return;
+          if (resuming || lastPosition < 0) return recover(new Error('PREVIEW_STALLED'));
+          // Keep the current item and its last frame during short network stalls.
+          resuming = true;
+          controller.buffering(run.generation);
+          player.playbackRate = 1;
+          player.play();
+          watch();
+        },
+        lastPosition < 0 ? 12000 : 5000,
+      );
     };
-    const renew = async () => {
+    const renew = async (retried = false) => {
       if (current.current !== run || !run.lease) return;
       try {
         await latest.current.model.renewPreview(run.lease, run.abort.signal);
         if (current.current === run)
           run.timer = setTimeout(() => {
             void renew();
-          }, 30_000);
+          }, RENEW_INTERVAL_MS);
       } catch (error) {
+        if (current.current !== run) return;
+        const status = (error as { status?: number } | null)?.status;
+        if (!retried && (!status || status >= 500)) {
+          run.timer = setTimeout(() => void renew(true), 1500);
+          return;
+        }
         recover(error);
       }
     };
@@ -176,14 +197,14 @@ export function useSpacePreview({
             if (current.current !== run) return;
             await player.replaceAsync({ uri: result.url, contentType: 'hls', useCaching: false });
             if (current.current !== run) return;
-            if (Platform.OS === 'ios') player.targetOffsetFromLive = 2;
+            if (Platform.OS === 'ios') player.targetOffsetFromLive = 3;
             player.playbackRate = 1;
             player.play();
             watch();
             setAvailability('ready');
             run.timer = setTimeout(() => {
               void renew();
-            }, 30_000);
+            }, RENEW_INTERVAL_MS);
           });
         await queue.current;
       } catch (error) {
@@ -197,19 +218,36 @@ export function useSpacePreview({
     const status = player.addListener('statusChange', ({ status, error }) => {
       if (status === 'error' && run.lease) recover(error);
     });
-    const progress = player.addListener('timeUpdate', ({ currentTime, currentOffsetFromLive, bufferedPosition }) => {
-      if (current.current !== run || !run.frame || !player.playing || player.status !== 'readyToPlay')
-        return;
-      if (currentTime !== lastPosition) {
-        lastPosition = currentTime;
-        watch();
-      }
-      // Avoid draining the last buffered segment on a slow network.
-      const rate = currentOffsetFromLive != null && currentOffsetFromLive > 3.5 &&
-        bufferedPosition - currentTime > 1 ? 1.15 : 1;
-      if (player.playbackRate !== rate) player.playbackRate = rate;
-      controller.progress(run.generation, currentTime);
-    });
+    const progress = player.addListener(
+      'timeUpdate',
+      ({ currentTime, currentOffsetFromLive, bufferedPosition }) => {
+        if (
+          current.current !== run ||
+          !run.lease ||
+          !Number.isFinite(currentTime) ||
+          !player.playing
+        )
+          return;
+        // A native view may miss the first-frame event. Advancing media time still
+        // proves liveness, but only a rendered frame can start the join countdown.
+        if (currentTime > lastPosition) {
+          lastPosition = currentTime;
+          resuming = false;
+          watch();
+        }
+        if (!run.frame || player.status !== 'readyToPlay') return;
+        // Avoid draining the last buffered segment on a slow network.
+        const rate =
+          Platform.OS !== 'ios' &&
+          currentOffsetFromLive != null &&
+          currentOffsetFromLive > 5 &&
+          bufferedPosition - currentTime > 2.5
+            ? 1.08
+            : 1;
+        if (player.playbackRate !== rate) player.playbackRate = rate;
+        controller.progress(run.generation, currentTime);
+      },
+    );
     return () => {
       clearTimeout(watchdog);
       clearTimeout(recovery.current);

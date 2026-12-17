@@ -54,6 +54,7 @@ export async function nativePreviewEndpoint(
     else {
       const job = await readJob(current.job);
       if (!job || !(await validJob(job))) throw new AccessError(410, 'PREVIEW_EXPIRED');
+      await touchJob(job.id);
       await previewRedis().expire(leaseKey(body.leaseId), LEASE_SECONDS);
       await previewRedis().expire(`v1:preview:session:${principal.id}`, LEASE_SECONDS);
     }
@@ -147,7 +148,10 @@ export async function previewMediaEndpoint(request: ApiRequest, id: string, name
   await touchJob(job.id);
   const playlist = name.endsWith('.m3u8');
   const body = playlist
-    ? livePreviewWindow(rewritePreviewPlaylist(new TextDecoder().decode(bytes), (asset) => asset))
+    ? livePreviewWindow(
+        rewritePreviewPlaylist(new TextDecoder().decode(bytes), (asset) => asset),
+        request.nextUrl.pathname.includes('/platform/preview/') ? 2 : 3,
+      )
     : Buffer.from(bytes);
   return new ApiResponse(request.method === 'HEAD' ? null : body, {
     headers: {
@@ -183,8 +187,8 @@ export async function previewRendererEndpoint(
   if (kind === 'details') return response(await rendererDetails(job));
   return new ApiResponse(
     `<!doctype html><html><head><meta name="referrer" content="no-referrer"><style>
-    *{box-sizing:border-box}body{margin:0;background:#0b1016;color:#fff;font:24px sans-serif}main{height:100vh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
-    section{position:relative;min-height:0;background:#202020;border-radius:20px;overflow:hidden;display:flex;align-items:center;justify-content:center}video{width:100%;height:100%;object-fit:contain}label{position:absolute;bottom:16px;left:16px;background:#111b;padding:6px;border-radius:8px}span{color:#22ccee;font-size:60px}
+    *{box-sizing:border-box}body{margin:0;background:#0b1016;color:#fff;font:24px sans-serif}main{height:100vh;display:grid;grid-auto-rows:minmax(0,1fr);gap:8px}
+    section[hidden]{display:none}section{position:relative;min-width:0;min-height:0;background:#202020;border-radius:20px;overflow:hidden;display:flex;align-items:center;justify-content:center}video{width:100%;height:100%;object-fit:contain}label{position:absolute;bottom:16px;left:16px;background:#111b;padding:6px;border-radius:8px}span{color:#22ccee;font-size:60px}
     </style></head><body><main id="tiles"></main><script src="./script"></script></body></html>`,
     {
       headers: {

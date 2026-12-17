@@ -120,7 +120,15 @@ function rendererUrl(job: PreviewJob) {
   url.searchParams.set('key', job.key);
   return url.toString();
 }
-async function stopJob(job: PreviewJob) {
+async function stopJob(
+  job: PreviewJob,
+  reason: 'replaced' | 'inactive' | 'cache' | 'idle' | 'stale-playlist' | 'expired' | 'invalid-source',
+) {
+  console.info('Stopping HLS preview', {
+    reason,
+    ageMs: Date.now() - job.createdAt,
+    idleMs: Date.now() - job.lastViewedAt,
+  });
   job.status = 'stopping';
   await saveJob(job); // Revoke playback before contacting Egress; failure retries on the next worker pass.
   const client = egressClient();
@@ -169,7 +177,7 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
         await saveJob(job);
         return job;
       }
-      await stopJob(job);
+      await stopJob(job, 'replaced');
     }
     const local = conf.preview.storage === 'local';
     if (local && !(await inspectCache(conf.preview.local).catch(() => false))) return null;
@@ -276,18 +284,18 @@ export async function reconcilePreviews() {
     try {
       await withMediaMember('__preview__', candidate.space, async () => {
         const job = await readJob(candidate.id);
+        if (!job) return;
+        if (job.status !== 'active') return stopJob(job, 'inactive');
+        if (!capacity) return stopJob(job, 'cache');
+        if (Date.now() - job.lastViewedAt > idle) return stopJob(job, 'idle');
+        if (Date.now() - job.createdAt >= 20 * 60_000) return stopJob(job, 'expired');
         if (
-          job &&
-          (job.status !== 'active' ||
-            !capacity ||
-            Date.now() - job.lastViewedAt > idle ||
-            (local &&
-              job.storage === 'local' &&
-              Date.now() - job.createdAt > 30_000 &&
-              !(await playlistFresh(conf.preview.local, job.id))) ||
-            !(await validJob(job)))
-        )
-          await stopJob(job);
+          local &&
+          job.storage === 'local' &&
+          Date.now() - job.createdAt > 30_000 &&
+          !(await playlistFresh(conf.preview.local, job.id))
+        ) return stopJob(job, 'stale-playlist');
+        if (!(await validJob(job))) await stopJob(job, 'invalid-source');
       });
     } catch {
       /* Persisted stopping jobs retry; no capability or upstream error is logged. */
