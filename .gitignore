@@ -151,3 +151,5 @@ preview-cache/
 !/scripts/tests/local-preview.test.ts
 !/tests/dashboard-config-editor.test.tsx
 !/tests/preview-renderer.test.ts
+!/tests/preview-switch.test.ts
+!/apps/mobile/tests/space-swipe.test.tsx

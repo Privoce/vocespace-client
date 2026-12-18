@@ -6,7 +6,7 @@ import { useSpacePreview } from '../conference/hooks/useSpacePreview';
 import { PREVIEW_JOIN_DELAY_MS } from '../conference/preview-controller';
 import type { useConference } from '../conference/hooks/useConference';
 import type { LocalSettings } from '../settings/model';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { useSpaceBrowser } from '../conference/hooks/useSpaceBrowser';
 import { IconOutline, PrimaryButton } from '../ui/controls';
 import { palette as c } from './meetings/styles';
@@ -39,6 +39,7 @@ export function SpaceBrowser({
   const [dragging, setDragging] = useState(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const offset = useRef(0);
+  const awaitingMomentum = useRef(false);
   const preview = useSpacePreview({
     model,
     space: browser.spaces[browser.index]?.name,
@@ -50,12 +51,20 @@ export function SpaceBrowser({
   useEffect(() => () => clearTimeout(settleTimer.current), []);
   const settle = () => {
     clearTimeout(settleTimer.current);
-    if (!height || Math.abs(offset.current / height - Math.round(offset.current / height)) > 0.1)
-      return;
+    awaitingMomentum.current = false;
+    if (!height) return;
     browser.setIndex(
       Math.max(0, Math.min(browser.spaces.length - 1, Math.round(offset.current / height))),
     );
     setDragging(false);
+  };
+  // Some native scrolls finish without a momentum-end event. Fall back to the
+  // nearest page after scrolling goes quiet, never while the finger is down.
+  const scheduleSettle = (y: number) => {
+    offset.current = y;
+    awaitingMomentum.current = true;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(settle, 160);
   };
   const playing = preview.state.phase === 'playing';
   const countdown = playing && preferences.autoJoin;
@@ -83,18 +92,18 @@ export function SpaceBrowser({
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
             onScroll={(event) => {
-              offset.current = event.nativeEvent.contentOffset.y;
+              if (awaitingMomentum.current) scheduleSettle(event.nativeEvent.contentOffset.y);
             }}
             onScrollBeginDrag={() => {
               clearTimeout(settleTimer.current);
+              awaitingMomentum.current = false;
               preview.cancel();
               setDragging(true);
             }}
-            onMomentumScrollBegin={() => clearTimeout(settleTimer.current)}
-            onScrollEndDrag={() => {
-              settleTimer.current = setTimeout(settle, 350);
-            }}
+            onScrollEndDrag={(event) => scheduleSettle(event.nativeEvent.contentOffset.y)}
+            onMomentumScrollBegin={(event) => scheduleSettle(event.nativeEvent.contentOffset.y)}
             onMomentumScrollEnd={(event) => {
+              if (!awaitingMomentum.current) return;
               offset.current = event.nativeEvent.contentOffset.y;
               settle();
             }}
@@ -159,6 +168,17 @@ export function SpaceBrowser({
                         <Rect width="100%" height="100%" fill="url(#shade)" />
                       </Svg>
                     </View>
+                    {selected &&
+                      active &&
+                      !dragging &&
+                      (preview.availability === 'loading' ||
+                        preview.availability === 'unavailable') && (
+                        <ActivityIndicator
+                          style={StyleSheet.absoluteFill}
+                          color={c.accent}
+                          pointerEvents="none"
+                        />
+                      )}
                     <View style={s.cardTop}>
                       <View style={s.pill}>
                         <View
@@ -182,7 +202,10 @@ export function SpaceBrowser({
                         accessibilityRole="button"
                         accessibilityLabel={t('native_navigation.refresh')}
                         style={s.refresh}
-                        onPress={browser.refresh}
+                        onPress={() => {
+                          browser.refresh();
+                          if (selected && !playing) preview.retry();
+                        }}
                       >
                         <IconOutline name="reload" size={15} color={c.text} />
                       </Pressable>

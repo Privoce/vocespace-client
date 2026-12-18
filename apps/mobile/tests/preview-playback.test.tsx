@@ -154,3 +154,64 @@ it('does not tear down advancing playback or autojoin if a native frame event is
   expect(join).not.toHaveBeenCalled();
   expect(fake.player.replaceAsync).toHaveBeenCalledTimes(1);
 });
+
+it('retries a busy encoder quickly without requiring a directory refresh', async () => {
+  model.preview
+    .mockResolvedValueOnce({ status: 'unavailable' })
+    .mockRejectedValueOnce({ status: 503 })
+    .mockResolvedValue(ready);
+  renderHook(() =>
+    useSpacePreview({ model: model as any, preferences, space: 'B', active: true, join }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2800);
+  });
+  expect(model.preview).toHaveBeenCalledTimes(3);
+  expect(fake.player.play).toHaveBeenCalled();
+});
+
+it('switches immediately even if the old native asset load has not completed', async () => {
+  let finish!: () => void;
+  fake.player.replaceAsync.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  model.preview
+    .mockResolvedValueOnce(ready)
+    .mockResolvedValue({ ...ready, leaseId: 'second', url: 'https://test.invalid/b.m3u8' });
+  const view = renderHook(
+    ({ space }) => useSpacePreview({ model: model as any, preferences, space, active: true, join }),
+    { initialProps: { space: 'A' } },
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+  view.rerender({ space: 'B' });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+  expect(model.releasePreview).toHaveBeenCalledWith('lease');
+  expect(fake.player.replaceAsync).toHaveBeenLastCalledWith(
+    expect.objectContaining({ uri: 'https://test.invalid/b.m3u8' }),
+  );
+  expect(fake.player.play).toHaveBeenCalledOnce();
+  await act(async () => finish());
+  expect(fake.player.play).toHaveBeenCalledOnce();
+});
+
+it('aborts an unresponsive preview request and retries automatically', async () => {
+  model.preview.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue(ready);
+  renderHook(() =>
+    useSpacePreview({ model: model as any, preferences, space: 'A', active: true, join }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10700);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(150);
+  });
+  expect(model.preview.mock.calls[0][1].aborted).toBe(true);
+  expect(fake.player.play).toHaveBeenCalledOnce();
+});

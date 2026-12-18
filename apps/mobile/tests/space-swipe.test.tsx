@@ -1,0 +1,106 @@
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { SpaceBrowser } from '../src/screens/SpaceBrowser';
+
+const mock = vi.hoisted(() => ({
+  list: {} as any,
+  preview: vi.fn(),
+  retry: vi.fn(),
+  refresh: vi.fn(),
+  cancel: vi.fn(),
+}));
+vi.mock('../src/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('../src/conference/hooks/useSpacePreview', () => ({
+  useSpacePreview: (options: unknown) => {
+    mock.preview(options);
+    return {
+      state: { phase: 'loading' },
+      availability: 'loading',
+      cancel: mock.cancel,
+      retry: mock.retry,
+    };
+  },
+}));
+vi.mock('../src/ui/controls', () => ({ IconOutline: () => null, PrimaryButton: () => null }));
+vi.mock('../src/ui/SvgResource', () => ({ SvgResource: () => null }));
+vi.mock('../src/screens/meetings/styles', () => ({ palette: {} }));
+vi.mock('expo-video', () => ({ VideoView: () => null }));
+vi.mock('react-native-svg', () => ({
+  default: () => null,
+  Defs: () => null,
+  LinearGradient: () => null,
+  Stop: () => null,
+  Rect: () => null,
+}));
+vi.mock('react-native', () => ({
+  StyleSheet: { create: (styles: unknown) => styles },
+  ActivityIndicator: () => null,
+  Text: ({ children }: any) => <span>{children}</span>,
+  View: ({ children, onLayout }: any) => (
+    <div
+      onClick={onLayout ? () => onLayout({ nativeEvent: { layout: { height: 500 } } }) : undefined}
+      data-testid={onLayout ? 'layout' : undefined}
+    >
+      {children}
+    </div>
+  ),
+  Pressable: ({ onPress, accessibilityLabel }: any) => (
+    <button aria-label={accessibilityLabel} onClick={onPress} />
+  ),
+  FlatList: (props: any) => {
+    mock.list = props;
+    return props.data.map((item: any, index: number) => (
+      <div key={item.name}>{props.renderItem({ item, index })}</div>
+    ));
+  },
+}));
+
+function Plaza() {
+  const [index, setIndex] = useState(0);
+  const browser = {
+    spaces: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+    index,
+    setIndex,
+    refresh: mock.refresh,
+  };
+  return (
+    <SpaceBrowser
+      browser={browser as any}
+      active
+      preferencesReady
+      preferences={{} as any}
+      model={{} as any}
+      join={vi.fn()}
+      onPreferences={vi.fn()}
+      busy={false}
+    />
+  );
+}
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+const scroll = (y: number) => ({ nativeEvent: { contentOffset: { y } } });
+
+it('settles on the last visible card without momentum end, then refreshes its preview', () => {
+  vi.useFakeTimers();
+  const view = render(<Plaza />);
+  fireEvent.click(view.getByTestId('layout'));
+  act(() => mock.list.onScrollBeginDrag());
+  act(() => {
+    mock.list.onScrollEndDrag(scroll(220));
+    mock.list.onMomentumScrollBegin(scroll(260));
+    vi.advanceTimersByTime(110);
+    mock.list.onScroll(scroll(875));
+    vi.advanceTimersByTime(100);
+  });
+  expect(mock.preview).toHaveBeenLastCalledWith(expect.objectContaining({ active: false }));
+  act(() => vi.advanceTimersByTime(70));
+  expect(mock.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ active: true, space: 'C' }),
+  );
+  fireEvent.click(view.getAllByLabelText('native_navigation.refresh')[2]);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  expect(mock.retry).toHaveBeenCalledOnce();
+});

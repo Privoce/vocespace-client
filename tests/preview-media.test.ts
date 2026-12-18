@@ -5,7 +5,7 @@ const fake = vi.hoisted(() => ({
   touch: vi.fn(),
   expire: vi.fn(),
   principal: { id: 'session' } as object | null,
-  job: { id: 'job' },
+  job: { id: 'job', status: 'active', space: 'demo' },
   exists: true,
 }));
 vi.mock('../services/api/lib/server/config', () => ({ getConfig: () => ({}) }));
@@ -21,6 +21,7 @@ vi.mock('../services/api/preview/source', () => ({
   previewObject: fake.object,
   validJob: async () => true,
   readJob: async () => fake.job,
+  viewerKey: (job: string) => 'v1:preview:viewers:' + job,
   touchJob: fake.touch,
   previewRedis: () => ({
     get: async () => JSON.stringify({ job: 'job', session: 'token', sessionId: 'session' }),

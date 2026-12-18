@@ -22,6 +22,7 @@ import { inspectCache, localPrefix, playlistFresh, readLocalPreview } from './lo
 
 const LOCAL_CLEANUP = 'v1:preview:local-cleanup';
 const JOBS = 'v1:preview:jobs';
+export const viewerKey = (id: string) => `v1:preview:viewers:${id}`;
 const CLEANUP = 'v1:preview:cleanup';
 export const epochKey = (space: string) => `v1:preview:epoch:${space}`;
 export const previewRedis = () => {
@@ -38,6 +39,8 @@ export interface PreviewJob {
   key: string;
   createdAt: number;
   lastViewedAt: number;
+  // Absent on jobs created before viewer tracking. Let those drain normally.
+  lastRequestedAt?: number;
   egressId?: string;
   healthCheckedAt?: number;
   status: 'starting' | 'active' | 'stopping';
@@ -122,7 +125,15 @@ function rendererUrl(job: PreviewJob) {
 }
 async function stopJob(
   job: PreviewJob,
-  reason: 'replaced' | 'inactive' | 'cache' | 'idle' | 'stale-playlist' | 'expired' | 'invalid-source',
+  reason:
+    | 'capacity'
+    | 'replaced'
+    | 'inactive'
+    | 'cache'
+    | 'idle'
+    | 'stale-playlist'
+    | 'expired'
+    | 'invalid-source',
 ) {
   console.info('Stopping HLS preview', {
     reason,
@@ -149,8 +160,44 @@ async function stopJob(
     String(Date.now() + (local ? 30_000 : 120_000)),
   );
   await previewRedis().hdel(JOBS, job.id);
+  await previewRedis().del(viewerKey(job.id));
 }
+
+// Only under pressure: leave unoccupied sources warm for quick swipes back otherwise.
+// Never take a second room lock while holding the requested room's lock.
+async function makeRoom(space: string, limit: number) {
+  return withMediaMember('__preview_capacity__', 'local', async () => {
+    const jobs = Object.values(await previewRedis().hgetall(JOBS)).map(
+      (raw) => JSON.parse(raw) as PreviewJob,
+    );
+    if (jobs.length < limit || jobs.some((job) => job.space === space)) return true;
+    const eligible = (job: PreviewJob) =>
+      job.storage === 'local' &&
+      job.status === 'active' &&
+      job.lastRequestedAt !== undefined &&
+      Date.now() - job.lastRequestedAt >= 2000;
+    for (const candidate of jobs.filter(eligible).sort((a, b) => a.lastViewedAt - b.lastViewedAt)) {
+      const freed = await withMediaMember('__preview__', candidate.space, async () => {
+        const job = await readJob(candidate.id);
+        if (!job || !eligible(job) || (await previewRedis().scard(viewerKey(job.id)))) return false;
+        await stopJob(job, 'capacity');
+        return true;
+      });
+      if (freed) return true;
+    }
+    return false;
+  });
+}
+
 export async function ensurePreview(space: string): Promise<PreviewJob | null> {
+  const first = await tryPreview(space);
+  if (!first || !('fullAt' in first)) return first;
+  if (!(await makeRoom(space, first.fullAt))) return null;
+  const retry = await tryPreview(space);
+  return retry && 'fullAt' in retry ? null : retry;
+}
+
+async function tryPreview(space: string): Promise<PreviewJob | { fullAt: number } | null> {
   return withMediaMember('__preview__', space, async () => {
     const conf = config();
     const snapshot = conf && (await previewSnapshot(space));
@@ -174,6 +221,7 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
       }
       if (healthy) {
         job.lastViewedAt = Date.now();
+        if (job.lastRequestedAt !== undefined) job.lastRequestedAt = job.lastViewedAt;
         await saveJob(job);
         return job;
       }
@@ -202,7 +250,7 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
       job.id,
       JSON.stringify(job),
     );
-    if (reserved !== 1) return null;
+    if (reserved !== 1) return local ? { fullAt: limit } : null;
     try {
       const s3 = local ? undefined : conf.s3;
       const result = await egressClient().startWebEgress(
@@ -245,6 +293,8 @@ export async function ensurePreview(space: string): Promise<PreviewJob | null> {
       );
       job.egressId = result.egressId;
       job.status = 'active';
+      job.lastViewedAt = Date.now();
+      if (local) job.lastRequestedAt = job.lastViewedAt;
       await saveJob(job);
       return job;
     } catch {
@@ -294,7 +344,8 @@ export async function reconcilePreviews() {
           job.storage === 'local' &&
           Date.now() - job.createdAt > 30_000 &&
           !(await playlistFresh(conf.preview.local, job.id))
-        ) return stopJob(job, 'stale-playlist');
+        )
+          return stopJob(job, 'stale-playlist');
         if (!(await validJob(job))) await stopJob(job, 'invalid-source');
       });
     } catch {

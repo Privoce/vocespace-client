@@ -3,7 +3,12 @@ import { runtimeAssetPath } from './runtime-paths';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { livePreviewWindow, previewAssetName, rewritePreviewPlaylist } from '@vocespace/server-core';
+import {
+  livePreviewWindow,
+  previewAssetName,
+  rewritePreviewPlaylist,
+} from '@vocespace/server-core';
+import { withMediaMember } from './lib/server/media-lock';
 import { sessions } from './lib/server/sessions';
 import { AccessError, safeSegment } from './access';
 import { requireNative } from './native-auth';
@@ -16,6 +21,7 @@ import {
   rendererDetails,
   touchJob,
   validJob,
+  viewerKey,
 } from './preview/source';
 
 const LEASE_SECONDS = 120;
@@ -25,6 +31,18 @@ interface Lease {
   sessionId: string;
 }
 const leaseKey = (id: string) => `v1:preview:lease:${id}`;
+// Both scripts receive the session pointer in KEYS[2]. A cancelled POST can
+// leave a lease whose ID never reached the phone, so DELETE alone is insufficient.
+const releasePrevious = `
+    local old = redis.call('GET', KEYS[2])
+    if old then
+      local previous = redis.call('GET', 'v1:preview:lease:' .. old)
+      if previous then
+        redis.call('SREM', 'v1:preview:viewers:' .. cjson.decode(previous).job, old)
+        redis.call('DEL', 'v1:preview:lease:' .. old)
+      end
+    end
+    redis.call('DEL', KEYS[2])`;
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
 const response = (body: unknown) =>
   ApiResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
@@ -50,8 +68,13 @@ export async function nativePreviewEndpoint(
     if (!raw && request.method === 'DELETE') return response({ success: true });
     const current = await lease(body.leaseId);
     if (current.sessionId !== principal.id) throw new AccessError(403, 'PREVIEW_ACCESS_DENIED');
-    if (request.method === 'DELETE') await previewRedis().del(leaseKey(body.leaseId));
-    else {
+    if (request.method === 'DELETE') {
+      await previewRedis()
+        .multi()
+        .del(leaseKey(body.leaseId))
+        .srem(viewerKey(current.job), body.leaseId)
+        .exec();
+    } else {
       const job = await readJob(current.job);
       if (!job || !(await validJob(job))) throw new AccessError(410, 'PREVIEW_EXPIRED');
       await touchJob(job.id);
@@ -63,7 +86,22 @@ export async function nativePreviewEndpoint(
   if (!safeSegment(body.spaceName)) throw new AccessError(400, 'INVALID_SPACE');
   const requestStamp = randomBytes(16).toString('hex');
   const requestKey = `v1:preview:request:${principal.id}`;
-  await previewRedis().set(requestKey, requestStamp, 'EX', LEASE_SECONDS);
+  const previousKey = `v1:preview:session:${principal.id}`;
+  if (browser) {
+    await previewRedis().set(requestKey, requestStamp, 'EX', LEASE_SECONDS);
+  } else {
+    // Native has already stopped playback when it requests another source.
+    await previewRedis().eval(
+      `redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+       ${releasePrevious}
+       return 1`,
+      2,
+      requestKey,
+      previousKey,
+      requestStamp,
+      LEASE_SECONDS,
+    );
+  }
   // A request can start one shared source; no business member, invitation, Socket or RTC token is issued to this viewer.
   const job = await ensurePreview(body.spaceName);
   if (!job) return response({ status: 'unavailable' });
@@ -80,25 +118,31 @@ export async function nativePreviewEndpoint(
   }
   if (!(await validJob(job))) return response({ status: 'starting' });
   // One active lease per Native session; switching pages revokes the previous playback capability.
-  const previousKey = `v1:preview:session:${principal.id}`;
   const id = randomBytes(32).toString('hex');
-  const saved = await previewRedis().eval(
-    `
+  // Serialize lease publication with reclaiming an unoccupied encoder.
+  const saved = await withMediaMember('__preview__', job.space, async () => {
+    const latest = await readJob(job.id);
+    if (!latest || latest.status !== 'active') return 0;
+    return previewRedis().eval(
+      `
     if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-    local old = redis.call('GET', KEYS[2])
-    if old then redis.call('DEL', 'v1:preview:lease:' .. old) end
+    ${browser ? releasePrevious : ''}
+    redis.call('SADD', KEYS[4], ARGV[4])
+    redis.call('EXPIRE', KEYS[4], 1260)
     redis.call('SET', KEYS[3], ARGV[2], 'EX', ARGV[3])
     redis.call('SET', KEYS[2], ARGV[4], 'EX', ARGV[3])
     return 1`,
-    3,
-    requestKey,
-    previousKey,
-    leaseKey(id),
-    requestStamp,
-    JSON.stringify({ job: job.id, session: token, sessionId: principal.id } satisfies Lease),
-    LEASE_SECONDS,
-    id,
-  );
+      4,
+      requestKey,
+      previousKey,
+      leaseKey(id),
+      viewerKey(job.id),
+      requestStamp,
+      JSON.stringify({ job: job.id, session: token, sessionId: principal.id } satisfies Lease),
+      LEASE_SECONDS,
+      id,
+    );
+  });
   if (saved !== 1) throw new AccessError(409, 'PREVIEW_SUPERSEDED');
   const url = new URL(request.url);
   url.pathname = browser

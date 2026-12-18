@@ -61,12 +61,15 @@ export function useSpacePreview({
     clearTimeout(recovery.current);
     const previous = current.current;
     current.current = undefined;
-    previous?.abort.abort();
+    if (!previous) return queue.current;
+    previous.abort.abort();
     clearTimeout(previous?.timer);
     if (previous?.lease)
       void latest.current.model.releasePreview(previous.lease).catch(() => undefined);
     player.pause();
-    queue.current = queue.current.catch(() => undefined).then(() => player.replaceAsync(null));
+    // Clearing the native item cancels an in-flight AVAsset load. Waiting behind
+    // that old load would block every subsequent card, including manual retry.
+    queue.current = player.replaceAsync(null);
     await queue.current;
   }, [player]);
   const [controller] = useState(() =>
@@ -170,27 +173,34 @@ export function useSpacePreview({
         recover(error);
       }
     };
+    let unavailableCount = 0;
     const load = async () => {
+      if (current.current !== run) return;
       try {
+        watchdog = setTimeout(() => recover(new Error('PREVIEW_REQUEST_TIMEOUT')), 10000);
         const result = await latest.current.model.preview(space, run.abort.signal);
         if (current.current !== run) {
           if (result.status === 'ready')
             void latest.current.model.releasePreview(result.leaseId).catch(() => undefined);
           return;
         }
+        clearTimeout(watchdog);
         if (result.status !== 'ready') {
           if (result.status === 'starting' && Date.now() - started > 25000)
-            return fail(new Error('PREVIEW_START_TIMEOUT'));
+            return recover(new Error('PREVIEW_START_TIMEOUT'));
+          if (result.status === 'starting') unavailableCount = 0;
           setAvailability(result.status === 'starting' ? 'loading' : 'unavailable');
           run.timer = setTimeout(
             () => {
               void load();
             },
-            result.status === 'starting' ? 500 : 5000,
+            result.status === 'starting' ? 500 : Math.min(5000, 500 * 2 ** unavailableCount++),
           );
           return;
         }
         run.lease = result.leaseId;
+        // replaceAsync itself may hang before the first-frame watchdog starts.
+        watchdog = setTimeout(() => recover(new Error('PREVIEW_LOAD_TIMEOUT')), 10000);
         queue.current = queue.current
           .catch(() => undefined)
           .then(async () => {
@@ -208,13 +218,22 @@ export function useSpacePreview({
           });
         await queue.current;
       } catch (error) {
+        if (current.current !== run) return;
+        clearTimeout(watchdog);
+        const status = (error as { status?: number } | null)?.status;
+        // A worker may still be finishing the previous source after stopEgress.
+        // Give the next encoder time to start without spending player retries.
+        if (!run.lease && status && status >= 500 && Date.now() - started < 25000) {
+          run.timer = setTimeout(() => void load(), Math.min(4000, 1000 * 2 ** unavailableCount++));
+          return;
+        }
         recover(error);
       }
     };
     // Stability window avoids starting Egress while a page merely crosses the viewport.
     run.timer = setTimeout(() => {
       void load();
-    }, 300);
+    }, 150);
     const status = player.addListener('statusChange', ({ status, error }) => {
       if (status === 'error' && run.lease) recover(error);
     });

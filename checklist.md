@@ -2,6 +2,12 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (11) TestFlight 封闭测试包（2026-12-17）
+
+- [x] 基于 `b54beff7f7b702499894db02642b47d4a07d35fd`，仅将 iOS buildNumber 从 10 调整为 11。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261217-223000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261217-223000/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 325 项测试通过。最终主 App / 广播扩展均为 1.0.1 (11)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`4490528ae8905bef34f242fd63570d8914e8d44243a856fad40f2a1677270e4b`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (10) TestFlight 封闭测试包（2026-12-16）
 
 - [x] 基于 `1c09fcdbc4b647190ca915a31ef5d99855794b96`，仅将 iOS buildNumber 从 9 调整为 10。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261216-214900/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261216-214900/ios/)。
@@ -1098,3 +1104,8 @@
 - [x] Dashboard 配置编辑 GET 空请求体修复。旧 Web 携带 JSON 类型头也可读取，保留管理员校验。已通过本地根路径 Web 代理与编译 API 读写回归，320 个测试通过，待线上发布。
 
 - [x] 广场 HLS 合成布局、移动端缓冲与续租调整，新增停止原因日志。325 个测试通过，待 API 发布和移动端真机回归。见[预览回归](docs/preview-plaza-2026-12-16.md)。
+
+## 2026-12-18 广场切换
+
+- [x] 修复滑动停稳判定、旧加载阻塞、请求超时和刷新重试。本地编码名额用满时可回收无人观看的源。330 个测试通过，含临时 Redis 与模拟 Egress 的多观众切换测试。API 构建、部署检查、边界和类型检查通过。
+- [ ] 发布后按[广场切换说明](docs/preview-plaza-2026-12-16.md)进行多房间真机回归和首帧计时。
