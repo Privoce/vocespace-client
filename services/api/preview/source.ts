@@ -23,6 +23,7 @@ import { inspectCache, localPrefix, playlistFresh, readLocalPreview } from './lo
 const LOCAL_CLEANUP = 'v1:preview:local-cleanup';
 const JOBS = 'v1:preview:jobs';
 export const viewerKey = (id: string) => `v1:preview:viewers:${id}`;
+export const standbyKey = (id: string) => `v1:preview:standby:${id}`;
 const CLEANUP = 'v1:preview:cleanup';
 export const epochKey = (space: string) => `v1:preview:epoch:${space}`;
 export const previewRedis = () => {
@@ -160,12 +161,12 @@ async function stopJob(
     String(Date.now() + (local ? 30_000 : 120_000)),
   );
   await previewRedis().hdel(JOBS, job.id);
-  await previewRedis().del(viewerKey(job.id));
+  await previewRedis().del(viewerKey(job.id), standbyKey(job.id));
 }
 
 // Only under pressure: leave unoccupied sources warm for quick swipes back otherwise.
 // Never take a second room lock while holding the requested room's lock.
-async function makeRoom(space: string, limit: number) {
+async function makeRoom(space: string, limit: number, preload: boolean) {
   return withMediaMember('__preview_capacity__', 'local', async () => {
     const jobs = Object.values(await previewRedis().hgetall(JOBS)).map(
       (raw) => JSON.parse(raw) as PreviewJob,
@@ -175,31 +176,43 @@ async function makeRoom(space: string, limit: number) {
       job.storage === 'local' &&
       job.status === 'active' &&
       job.lastRequestedAt !== undefined &&
-      Date.now() - job.lastRequestedAt >= 2000;
-    for (const candidate of jobs.filter(eligible).sort((a, b) => a.lastViewedAt - b.lastViewedAt)) {
-      const freed = await withMediaMember('__preview__', candidate.space, async () => {
-        const job = await readJob(candidate.id);
-        if (!job || !eligible(job) || (await previewRedis().scard(viewerKey(job.id)))) return false;
-        await stopJob(job, 'capacity');
-        return true;
-      });
-      if (freed) return true;
+      Date.now() - job.lastRequestedAt >= 2000 &&
+      (!preload || Date.now() - job.lastViewedAt >= 2000);
+    // Exhaust empty sources before preempting any speculative stream.
+    for (const allowStandby of preload ? [false] : [false, true]) {
+      for (const candidate of jobs
+        .filter(eligible)
+        .sort((a, b) => a.lastViewedAt - b.lastViewedAt)) {
+        const freed = await withMediaMember('__preview__', candidate.space, async () => {
+          const job = await readJob(candidate.id);
+          if (!job || !eligible(job) || (await previewRedis().scard(viewerKey(job.id))))
+            return false;
+          if (!allowStandby && (await previewRedis().scard(standbyKey(job.id)))) return false;
+          await stopJob(job, 'capacity');
+          return true;
+        });
+        if (freed) return true;
+      }
     }
     return false;
   });
 }
 
-export async function ensurePreview(space: string): Promise<PreviewJob | null> {
-  const first = await tryPreview(space);
+export async function ensurePreview(space: string, preload = false): Promise<PreviewJob | null> {
+  const first = await tryPreview(space, preload);
   if (!first || !('fullAt' in first)) return first;
-  if (!(await makeRoom(space, first.fullAt))) return null;
-  const retry = await tryPreview(space);
+  if (!(await makeRoom(space, first.fullAt, preload))) return null;
+  const retry = await tryPreview(space, preload);
   return retry && 'fullAt' in retry ? null : retry;
 }
 
-async function tryPreview(space: string): Promise<PreviewJob | { fullAt: number } | null> {
+async function tryPreview(
+  space: string,
+  preload: boolean,
+): Promise<PreviewJob | { fullAt: number } | null> {
   return withMediaMember('__preview__', space, async () => {
     const conf = config();
+    if (preload && conf?.preview.storage !== 'local') return null;
     const snapshot = conf && (await previewSnapshot(space));
     if (!conf || !snapshot) return null;
     const jobs = Object.values(await previewRedis().hgetall(JOBS)).map(
@@ -221,7 +234,7 @@ async function tryPreview(space: string): Promise<PreviewJob | { fullAt: number 
       }
       if (healthy) {
         job.lastViewedAt = Date.now();
-        if (job.lastRequestedAt !== undefined) job.lastRequestedAt = job.lastViewedAt;
+        if (!preload && job.lastRequestedAt !== undefined) job.lastRequestedAt = job.lastViewedAt;
         await saveJob(job);
         return job;
       }
@@ -294,7 +307,7 @@ async function tryPreview(space: string): Promise<PreviewJob | { fullAt: number 
       job.egressId = result.egressId;
       job.status = 'active';
       job.lastViewedAt = Date.now();
-      if (local) job.lastRequestedAt = job.lastViewedAt;
+      if (local) job.lastRequestedAt = preload ? 0 : job.lastViewedAt;
       await saveJob(job);
       return job;
     } catch {

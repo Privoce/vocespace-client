@@ -22,10 +22,12 @@ import {
   touchJob,
   validJob,
   viewerKey,
+  standbyKey,
 } from './preview/source';
 
 const LEASE_SECONDS = 120;
 interface Lease {
+  preload?: boolean;
   job: string;
   session: string;
   sessionId: string;
@@ -38,7 +40,9 @@ const releasePrevious = `
     if old then
       local previous = redis.call('GET', 'v1:preview:lease:' .. old)
       if previous then
-        redis.call('SREM', 'v1:preview:viewers:' .. cjson.decode(previous).job, old)
+        local lease = cjson.decode(previous)
+        local prefix = lease.preload and 'v1:preview:standby:' or 'v1:preview:viewers:'
+        redis.call('SREM', prefix .. lease.job, old)
         redis.call('DEL', 'v1:preview:lease:' .. old)
       end
     end
@@ -55,10 +59,13 @@ async function lease(id: string) {
 export async function nativePreviewEndpoint(
   request: ApiRequest,
   browser?: { token: string; principal: SessionPrincipal },
+  preload = false,
 ) {
   const { token, principal } = browser || (await requireNative(request));
   if (!['POST', 'PUT', 'DELETE'].includes(request.method))
     return new ApiResponse(null, { status: 405 });
+  const activePointer = `v1:preview:session:${principal.id}`;
+  const warmPointer = `v1:preview:preload:${principal.id}`;
   const body = await request.json();
   if (!body || typeof body !== 'object' || Array.isArray(body))
     throw new AccessError(400, 'INVALID_REQUEST');
@@ -72,21 +79,52 @@ export async function nativePreviewEndpoint(
       await previewRedis()
         .multi()
         .del(leaseKey(body.leaseId))
-        .srem(viewerKey(current.job), body.leaseId)
+        .srem(current.preload ? standbyKey(current.job) : viewerKey(current.job), body.leaseId)
         .exec();
     } else {
       const job = await readJob(current.job);
       if (!job || !(await validJob(job))) throw new AccessError(410, 'PREVIEW_EXPIRED');
       await touchJob(job.id);
-      await previewRedis().expire(leaseKey(body.leaseId), LEASE_SECONDS);
-      await previewRedis().expire(`v1:preview:session:${principal.id}`, LEASE_SECONDS);
+      if (preload) {
+        // Promote in place: the already-buffered playlist and segment URLs remain valid.
+        const promoted = await withMediaMember('__preview__', job.space, async () => {
+          if ((await readJob(job.id))?.status !== 'active') return 0;
+          return previewRedis().eval(
+            `if redis.call('GET',KEYS[1]) ~= ARGV[1] or not redis.call('GET',KEYS[3]) then return 0 end
+             ${releasePrevious}
+             redis.call('DEL',KEYS[1],KEYS[6])
+             redis.call('SREM',KEYS[4],ARGV[1])
+             redis.call('SADD',KEYS[5],ARGV[1])
+             redis.call('EXPIRE',KEYS[5],1260)
+             redis.call('SET',KEYS[2],ARGV[1],'EX',ARGV[3])
+             redis.call('SET',KEYS[3],ARGV[2],'EX',ARGV[3])
+             return 1`,
+            6,
+            warmPointer,
+            activePointer,
+            leaseKey(body.leaseId),
+            standbyKey(job.id),
+            viewerKey(job.id),
+            `v1:preview:request:${principal.id}`,
+            body.leaseId,
+            JSON.stringify({ ...current, preload: false }),
+            LEASE_SECONDS,
+          );
+        });
+        if (!promoted) throw new AccessError(410, 'PREVIEW_EXPIRED');
+      } else {
+        await previewRedis().expire(leaseKey(body.leaseId), LEASE_SECONDS);
+        await previewRedis().expire(current.preload ? warmPointer : activePointer, LEASE_SECONDS);
+      }
     }
     return response({ success: true });
   }
   if (!safeSegment(body.spaceName)) throw new AccessError(400, 'INVALID_SPACE');
   const requestStamp = randomBytes(16).toString('hex');
-  const requestKey = `v1:preview:request:${principal.id}`;
-  const previousKey = `v1:preview:session:${principal.id}`;
+  const requestKey = preload
+    ? `v1:preview:warm-request:${principal.id}`
+    : `v1:preview:request:${principal.id}`;
+  const previousKey = preload ? warmPointer : activePointer;
   if (browser) {
     await previewRedis().set(requestKey, requestStamp, 'EX', LEASE_SECONDS);
   } else {
@@ -103,7 +141,7 @@ export async function nativePreviewEndpoint(
     );
   }
   // A request can start one shared source; no business member, invitation, Socket or RTC token is issued to this viewer.
-  const job = await ensurePreview(body.spaceName);
+  const job = await ensurePreview(body.spaceName, preload);
   if (!job) return response({ status: 'unavailable' });
   try {
     const playlist = await previewObject(job, 'live.m3u8');
@@ -136,9 +174,14 @@ export async function nativePreviewEndpoint(
       requestKey,
       previousKey,
       leaseKey(id),
-      viewerKey(job.id),
+      preload ? standbyKey(job.id) : viewerKey(job.id),
       requestStamp,
-      JSON.stringify({ job: job.id, session: token, sessionId: principal.id } satisfies Lease),
+      JSON.stringify({
+        preload,
+        job: job.id,
+        session: token,
+        sessionId: principal.id,
+      } satisfies Lease),
       LEASE_SECONDS,
       id,
     );
@@ -147,7 +190,7 @@ export async function nativePreviewEndpoint(
   const url = new URL(request.url);
   url.pathname = browser
     ? `/api/platform/preview/media/${id}/live.m3u8`
-    : url.pathname.replace(/native\/preview$/, `preview/media/${id}/live.m3u8`);
+    : url.pathname.replace(/native\/preview(?:\/preload)?$/, `preview/media/${id}/live.m3u8`);
   url.search = '';
   return response({
     status: 'ready',

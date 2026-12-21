@@ -35,7 +35,15 @@ export function MeetingsScreen({
   const [section, setSection] = useState<MeetingTab>(account.signedIn ? 'mine' : 'plaza');
   const browser = useSpaceBrowser(model, true, active);
   const { state } = model;
-  useAnalyticsPage(state.phase === 'joined' ? 'conference' : section === 'mine' ? 'meetings_mine' : 'meetings_plaza', active, 1);
+  useAnalyticsPage(
+    state.phase === 'joined'
+      ? 'conference'
+      : section === 'mine'
+        ? 'meetings_mine'
+        : 'meetings_plaza',
+    active,
+    1,
+  );
   const busy = state.phase === 'joining' || state.phase === 'leaving';
   const connected = state.phase === 'joined' && state.room;
   if (connected)
@@ -73,7 +81,7 @@ export function MeetingsScreen({
   return (
     <View style={meetingTabStyles.screen}>
       <MeetingTabHeader selected={section} onSelect={setSection} />
-      {section === 'mine' ? (
+      {section === 'mine' && (
         <MySpaces
           account={account}
           active={active}
@@ -81,24 +89,29 @@ export function MeetingsScreen({
           disabled={!model.configured || !preferencesReady || !account.ready || account.busy}
           error={joinError}
           onJoin={(name, create) => {
-            void model.join(name, nickname.trim() || '访客', undefined, create, { source: 'my_spaces' });
-          }}
-        />
-      ) : (
-        <SpaceBrowser
-          browser={browser}
-          active={active}
-          busy={busy}
-          model={model}
-          preferences={preferences}
-          onPreferences={onPreferences}
-          preferencesReady={preferencesReady}
-          joinError={joinError}
-          join={async (name, automatic) => {
-            await model.join(name, nickname.trim() || '访客', undefined, false, { source: 'plaza', method: automatic ? 'auto' : 'manual' });
+            void model.join(name, nickname.trim() || '访客', undefined, create, {
+              source: 'my_spaces',
+            });
           }}
         />
       )}
+      <SpaceBrowser
+        hidden={section === 'mine'}
+        browser={browser}
+        active={active}
+        busy={busy}
+        model={model}
+        preferences={preferences}
+        onPreferences={onPreferences}
+        preferencesReady={preferencesReady}
+        joinError={joinError}
+        join={async (name, automatic) => {
+          await model.join(name, nickname.trim() || '访客', undefined, false, {
+            source: 'plaza',
+            method: automatic ? 'auto' : 'manual',
+          });
+        }}
+      />
     </View>
   );
 }

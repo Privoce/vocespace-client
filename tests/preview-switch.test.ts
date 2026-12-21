@@ -140,3 +140,34 @@ it('reuses warm sources and reclaims only unoccupied slots, including superseded
   expect((await next.json()).status).toBe('ready');
   expect(state.stop).toHaveBeenCalledTimes(3);
 });
+
+async function native(spaceName: string, preload = false, leaseId?: string) {
+  const path = '/api/v1/native/preview' + (preload ? '/preload' : '');
+  const req = new ApiRequest('https://test.invalid' + path, {
+    method: leaseId ? 'PUT' : 'POST',
+    body: JSON.stringify({ spaceName, leaseId }),
+  });
+  return (await nativePreviewEndpoint(req, undefined, preload)).json();
+}
+
+it('promotes the buffered lease in place and sacrifices standby before any active source', async () => {
+  const redis = state.redis!;
+  await redis.flushdb();
+  const active = await native('A');
+  const warm = await native('B', true);
+  expect(warm.url).toContain('/api/v1/preview/media/');
+  expect(await redis.exists('v1:preview:lease:' + active.leaseId)).toBe(1);
+  expect((await request('two', 'C')).status).toBe('ready');
+  expect(state.stop).toHaveBeenCalledOnce();
+  await expect(native('B', true, warm.leaseId)).rejects.toMatchObject({ status: 410 });
+  expect(await redis.exists('v1:preview:lease:' + active.leaseId)).toBe(1);
+  expect((await native('D', true)).status).toBe('unavailable');
+  const shared = await native('C', true);
+  const count = state.start.mock.calls.length;
+  expect((await native('C', true, shared.leaseId)).success).toBe(true);
+  expect(state.start).toHaveBeenCalledTimes(count);
+  expect(await redis.get('v1:preview:session:one')).toBe(shared.leaseId);
+  expect(await redis.exists('v1:preview:lease:' + active.leaseId)).toBe(0);
+  expect(await redis.exists('v1:preview:preload:one')).toBe(0);
+  expect((await native('C', false, shared.leaseId)).success).toBe(true);
+});

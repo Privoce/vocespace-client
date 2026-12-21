@@ -95,7 +95,9 @@ it('settles on the last visible card without momentum end, then refreshes its pr
     mock.list.onScroll(scroll(875));
     vi.advanceTimersByTime(100);
   });
-  expect(mock.preview).toHaveBeenLastCalledWith(expect.objectContaining({ active: false }));
+  expect(mock.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ active: true, dragging: true, space: 'A' }),
+  );
   act(() => vi.advanceTimersByTime(70));
   expect(mock.preview).toHaveBeenLastCalledWith(
     expect.objectContaining({ active: true, space: 'C' }),
@@ -103,4 +105,26 @@ it('settles on the last visible card without momentum end, then refreshes its pr
   fireEvent.click(view.getAllByLabelText('native_navigation.refresh')[2]);
   expect(mock.refresh).toHaveBeenCalledOnce();
   expect(mock.retry).toHaveBeenCalledOnce();
+});
+
+it('keeps a bounced page active and chooses the next preload from the last settled direction', () => {
+  vi.useFakeTimers();
+  const view = render(<Plaza />);
+  fireEvent.click(view.getByTestId('layout'));
+  for (const y of [0, 1000, 500]) {
+    act(() => mock.list.onScrollBeginDrag());
+    act(() => {
+      mock.list.onScrollEndDrag(scroll(y + 40));
+      mock.list.onMomentumScrollEnd(scroll(y));
+    });
+    expect(mock.preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        active: true,
+        dragging: false,
+        space: y === 0 ? 'A' : y === 500 ? 'B' : 'C',
+        adjacent: y === 500 ? 'A' : 'B',
+      }),
+    );
+  }
+  expect(mock.cancel).not.toHaveBeenCalled();
 });

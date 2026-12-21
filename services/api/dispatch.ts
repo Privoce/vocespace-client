@@ -53,6 +53,7 @@ async function dispatchInternal(request: ApiRequest) {
     if (pathname === '/healthz') return ApiResponse.json({ status: 'ok', apiVersion: 1 });
     if (pathname === '/api/session/native') return await nativeSessionEndpoint(request);
     if (pathname === '/api/native/conferences') return await nativeConferenceEndpoint(request);
+    if (pathname === '/api/native/preview/preload') return await nativePreviewEndpoint(request, undefined, true);
     if (pathname === '/api/native/preview') return await nativePreviewEndpoint(request);
     const previewMedia = pathname.match(/^\/api\/preview\/media\/([a-f0-9]{64})\/([^/]+)$/);
     if (previewMedia) return await previewMediaEndpoint(request, previewMedia[1], previewMedia[2]);

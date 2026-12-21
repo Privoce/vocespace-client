@@ -1,7 +1,8 @@
 import { analytics } from '../../analytics';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import { useVideoPlayer } from 'expo-video';
+import { createStandby } from '../standby-preview';
+import { useVideoPlayer, type VideoPlayer } from 'expo-video';
 import type { LocalSettings } from '../../settings/model';
 import type { useConference } from './useConference';
 import { createPreviewController } from '../preview-controller';
@@ -9,10 +10,27 @@ import { createPreviewController } from '../preview-controller';
 // Keep the lease active before the local worker's 15-second idle cutoff.
 const RENEW_INTERVAL_MS = 8000;
 
-/** One independent HLS player for the visible page; it owns neither a LiveKit Room nor a chat socket. */
+function configure(player: VideoPlayer) {
+  player.muted = true;
+  player.timeUpdateEventInterval = 0.25;
+  player.audioMixingMode = 'mixWithOthers';
+  player.allowsExternalPlayback = false;
+  player.staysActiveInBackground = false;
+  // Real Egress segments can be ~1.5s. Leave enough room for two complete segments.
+  player.bufferOptions = {
+    preferredForwardBufferDuration: 4,
+    waitsToMinimizeStalling: Platform.OS === 'ios',
+    minBufferForPlayback: 0.65,
+  };
+}
+
 export function useSpacePreview({
   model,
   space,
+  adjacent,
+  warmOnly = false,
+  dragging = false,
+  fastSwipe = false,
   active,
   preferences,
   join,
@@ -20,23 +38,25 @@ export function useSpacePreview({
 }: {
   model: ReturnType<typeof useConference>;
   space?: string;
+  adjacent?: string;
+  warmOnly?: boolean;
+  dragging?: boolean;
+  fastSwipe?: boolean;
   active: boolean;
   preferences: LocalSettings;
   join: (space: string, automatic?: boolean) => Promise<void>;
   inactiveReason?: 'swipe' | 'tab_change';
 }) {
-  const player = useVideoPlayer(null, (player) => {
-    player.timeUpdateEventInterval = 0.25;
-    player.audioMixingMode = 'mixWithOthers';
-    player.allowsExternalPlayback = false;
-    player.staysActiveInBackground = false;
-    // Real Egress segments can be ~1.5s. Leave enough room for two complete segments.
-    player.bufferOptions = {
-      preferredForwardBufferDuration: 4,
-      waitsToMinimizeStalling: Platform.OS === 'ios',
-      minBufferForPlayback: 0.65,
-    };
-  });
+  const first = useVideoPlayer(null, configure);
+  const second = useVideoPlayer(null, configure);
+  const selected = useRef(first);
+  const [visiblePlayer, setVisiblePlayer] = useState(first);
+  const standby = useRef<ReturnType<typeof createStandby> | undefined>(undefined);
+  const clearStandby = useCallback(async () => {
+    const old = standby.current;
+    standby.current = undefined;
+    await old?.dispose();
+  }, []);
   const latest = useRef({ model, join, preferences });
   latest.current = { model, join, preferences };
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -52,6 +72,8 @@ export function useSpacePreview({
         timer?: ReturnType<typeof setTimeout>;
         generation: number;
         frame: boolean;
+        confirmed: boolean;
+        player: VideoPlayer;
       }
     | undefined
   >(undefined);
@@ -66,17 +88,21 @@ export function useSpacePreview({
     clearTimeout(previous?.timer);
     if (previous?.lease)
       void latest.current.model.releasePreview(previous.lease).catch(() => undefined);
+    const player = previous.player;
+    player.muted = true;
     player.pause();
     // Clearing the native item cancels an in-flight AVAsset load. Waiting behind
     // that old load would block every subsequent card, including manual retry.
     queue.current = player.replaceAsync(null);
     await queue.current;
-  }, [player]);
+  }, []);
   const [controller] = useState(() =>
     createPreviewController({
       analytics,
       now: Date.now,
-      stop,
+      stop: async () => {
+        await Promise.all([stop(), clearStandby()]);
+      },
       join: (name, automatic) => latest.current.join(name, automatic),
     }),
   );
@@ -92,27 +118,50 @@ export function useSpacePreview({
   );
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') cancel('background');
+      if (next !== 'active') {
+        cancel('background');
+        void clearStandby().catch(() => undefined);
+      }
       setForeground(next === 'active');
     });
     return () => subscription.remove();
-  }, [cancel]);
+  }, [cancel, clearStandby]);
   useEffect(() => {
-    player.muted = preferences.previewMuted;
-  }, [player, preferences.previewMuted]);
+    controller.pauseCountdown(dragging);
+    if (current.current?.confirmed)
+      current.current.player.muted = preferences.previewMuted || fastSwipe;
+  }, [controller, dragging, fastSwipe, preferences.previewMuted]);
+  const mute = useRef(true);
+  mute.current = preferences.previewMuted || fastSwipe;
+  useEffect(
+    () => () => {
+      void clearStandby().catch(() => undefined);
+    },
+    [clearStandby],
+  );
   useEffect(() => {
     recoveries.current = 0;
   }, [active, foreground, space]);
   useEffect(() => {
-    if (!active || !space || !foreground) {
+    if (!active || !space || !foreground || warmOnly) {
       cancel();
       return;
     }
+    const warm = standby.current;
+    const promoted = warm?.space === space ? warm.take() : undefined;
+    if (promoted && warm) {
+      selected.current = warm.player;
+      standby.current = undefined;
+    } else void clearStandby().catch(() => undefined);
+    const player = selected.current;
+    setVisiblePlayer(player);
     const run = {
+      player,
+      confirmed: false,
       abort: new AbortController(),
-      generation: controller.activate(space, preferences.autoJoin),
+      generation: controller.activate(space, preferences.autoJoin, !!promoted),
       frame: false,
-      lease: undefined as string | undefined,
+      lease: promoted,
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
     };
     current.current = run;
@@ -173,6 +222,17 @@ export function useSpacePreview({
         recover(error);
       }
     };
+    const play = () => {
+      if (current.current !== run) return;
+      if (Platform.OS === 'ios') player.targetOffsetFromLive = 3;
+      player.playbackRate = 1;
+      player.muted = mute.current;
+      run.confirmed = true;
+      player.play();
+      watch();
+      setAvailability('ready');
+      run.timer = setTimeout(() => void renew(), RENEW_INTERVAL_MS);
+    };
     let unavailableCount = 0;
     const load = async () => {
       if (current.current !== run) return;
@@ -206,15 +266,7 @@ export function useSpacePreview({
           .then(async () => {
             if (current.current !== run) return;
             await player.replaceAsync({ uri: result.url, contentType: 'hls', useCaching: false });
-            if (current.current !== run) return;
-            if (Platform.OS === 'ios') player.targetOffsetFromLive = 3;
-            player.playbackRate = 1;
-            player.play();
-            watch();
-            setAvailability('ready');
-            run.timer = setTimeout(() => {
-              void renew();
-            }, RENEW_INTERVAL_MS);
+            play();
           });
         await queue.current;
       } catch (error) {
@@ -231,9 +283,15 @@ export function useSpacePreview({
       }
     };
     // Stability window avoids starting Egress while a page merely crosses the viewport.
-    run.timer = setTimeout(() => {
-      void load();
-    }, 150);
+    if (promoted) {
+      watchdog = setTimeout(() => recover(new Error('PROMOTION_TIMEOUT')), 4000);
+      void latest.current.model
+        .promotePreview(promoted, run.abort.signal)
+        .then(play)
+        .catch(recover);
+    } else {
+      run.timer = setTimeout(() => void load(), 150);
+    }
     const status = player.addListener('statusChange', ({ status, error }) => {
       if (status === 'error' && run.lease) recover(error);
     });
@@ -242,7 +300,7 @@ export function useSpacePreview({
       ({ currentTime, currentOffsetFromLive, bufferedPosition }) => {
         if (
           current.current !== run ||
-          !run.lease ||
+          !run.confirmed ||
           !Number.isFinite(currentTime) ||
           !player.playing
         )
@@ -274,14 +332,72 @@ export function useSpacePreview({
       progress.remove();
       cancel();
     };
-  }, [active, cancel, controller, foreground, player, preferences.autoJoin, revision, space, stop]);
+  }, [
+    active,
+    cancel,
+    controller,
+    foreground,
+    warmOnly,
+    preferences.autoJoin,
+    revision,
+    space,
+    stop,
+    clearStandby,
+  ]);
+  // Start speculative work only after the selected stream owns its active slot.
+  const preheatExpired = useRef(false);
+  useEffect(() => {
+    preheatExpired.current = false;
+    if (!warmOnly || !active || !foreground) return;
+    const expiry = setTimeout(() => {
+      preheatExpired.current = true;
+      void clearStandby().catch(() => undefined);
+    }, 20000);
+    return () => clearTimeout(expiry);
+  }, [warmOnly, active, foreground, clearStandby]);
+  const target = warmOnly ? space : adjacent;
+  useEffect(() => {
+    if (
+      !active ||
+      !foreground ||
+      preheatExpired.current ||
+      !target ||
+      state.phase === 'joining' ||
+      (!warmOnly && (!current.current?.confirmed || target === space))
+    ) {
+      void clearStandby().catch(() => undefined);
+      return;
+    }
+    if (standby.current?.space !== target) {
+      void clearStandby().catch(() => undefined);
+      const spare = selected.current === first ? second : first;
+      if (spare !== selected.current)
+        standby.current = createStandby(target, spare, latest.current.model);
+    }
+  }, [
+    active,
+    foreground,
+    target,
+    warmOnly,
+    availability,
+    state.phase,
+    space,
+    first,
+    second,
+    clearStandby,
+  ]);
   return {
-    player,
+    player: visiblePlayer,
     state,
     availability: state.phase === 'error' ? 'error' : availability,
     cancel,
     firstFrame: () => {
-      if (current.current) {
+      if (
+        current.current &&
+        current.current.player === visiblePlayer &&
+        current.current.confirmed &&
+        state.space === space
+      ) {
         current.current.frame = true;
         controller.firstFrame(current.current.generation);
       }

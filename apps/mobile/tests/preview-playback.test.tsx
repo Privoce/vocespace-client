@@ -2,6 +2,8 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   os: 'android',
+  spare: undefined as any,
+  count: 0,
   progress: vi.fn(),
   player: {
     status: 'readyToPlay',
@@ -27,12 +29,19 @@ vi.mock('react-native', () => ({
   },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
 }));
-vi.mock('expo-video', () => ({
-  useVideoPlayer: (_source: unknown, initialize: (player: unknown) => void) => {
-    initialize(fake.player);
-    return fake.player;
-  },
-}));
+vi.mock('expo-video', async () => {
+  const { useState } = await import('react');
+  return {
+    useVideoPlayer: (_source: unknown, initialize: (player: unknown) => void) => {
+      return useState(() => {
+        const p = fake.count++ % 2 ? (fake.spare ?? fake.player) : fake.player;
+        initialize(p);
+        return p;
+      })[0];
+    },
+  };
+});
+import { analytics } from '../src/analytics';
 import { useSpacePreview } from '../src/conference/hooks/useSpacePreview';
 const model = { preview: vi.fn(), releasePreview: vi.fn(), renewPreview: vi.fn() };
 const preferences = { autoJoin: false, previewMuted: true } as any;
@@ -42,6 +51,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.player.replaceAsync.mockReset().mockResolvedValue(undefined);
   fake.os = 'android';
+  fake.count = 0;
+  fake.spare = undefined;
   model.renewPreview.mockReset().mockResolvedValue(undefined);
   model.preview.mockReset();
   model.releasePreview.mockReset().mockResolvedValue(undefined);
@@ -214,4 +225,130 @@ it('aborts an unresponsive preview request and retries automatically', async () 
   });
   expect(model.preview.mock.calls[0][1].aborted).toBe(true);
   expect(fake.player.play).toHaveBeenCalledOnce();
+});
+
+it('silently warms the first stream, swaps both players, and preserves the countdown on bounce', async () => {
+  const spare = {
+    ...fake.player,
+    muted: true,
+    play: vi.fn(),
+    pause: vi.fn(),
+    replaceAsync: vi.fn().mockResolvedValue(undefined),
+  };
+  fake.spare = spare;
+  const dual = {
+    ...model,
+    preloadPreview: vi.fn(async (name: string) => ({ ...ready, leaseId: name })),
+    promotePreview: vi.fn().mockResolvedValue(undefined),
+  };
+  const initialProps = { space: 'A', adjacent: 'B', warmOnly: true, dragging: false };
+  const view = renderHook(
+    (props) =>
+      useSpacePreview({
+        model: dual as any,
+        preferences: { ...preferences, previewMuted: false, autoJoin: true },
+        active: true,
+        join,
+        ...props,
+      }),
+    { initialProps },
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(spare.muted).toBe(true);
+  expect(spare.play).toHaveBeenCalledOnce();
+  expect(view.result.current.state.phase).toBe('idle');
+  const plaza = { ...initialProps, warmOnly: false };
+  await act(async () => view.rerender(plaza));
+  expect(view.result.current.player).toBe(spare);
+  expect(spare.muted).toBe(false);
+  expect(dual.preloadPreview.mock.calls.map((args) => args[0])).toEqual(['A', 'B']);
+  act(() => view.result.current.firstFrame());
+  const tick = async (n: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      fake.progress({ currentTime: n });
+    });
+  await tick(1);
+  await tick(1.5);
+  const remaining = view.result.current.state.remainingMs;
+  expect(remaining).toBe(9500);
+  view.rerender({ ...plaza, dragging: true });
+  for (let n = 2; n < 6; n++) await tick(n);
+  view.rerender(plaza);
+  await tick(6);
+  expect(view.result.current.state.remainingMs).toBe(remaining);
+  expect(spare.replaceAsync).toHaveBeenCalledTimes(1);
+  await act(async () => view.rerender({ ...plaza, space: 'B', adjacent: 'C' }));
+  expect(dual.promotePreview.mock.calls.map((args) => args[0])).toEqual(['A', 'B']);
+  expect(view.result.current.player).toBe(fake.player);
+  expect(spare.muted).toBe(true);
+  expect(dual.releasePreview).toHaveBeenCalledWith('A');
+  expect(dual.preview).not.toHaveBeenCalled();
+  act(() => view.result.current.firstFrame());
+  expect(analytics.track).toHaveBeenCalledWith(
+    'space_preview',
+    expect.objectContaining({ phase: 'playing', preload_hit: true, switch_ms: expect.any(Number) }),
+  );
+  await act(async () => view.unmount());
+  expect(dual.releasePreview).toHaveBeenCalledWith('B');
+  expect(dual.releasePreview).toHaveBeenCalledWith('C');
+
+  expect(join).not.toHaveBeenCalled();
+});
+
+it('releases silent preheat after 20s on My meetings', async () => {
+  fake.spare = { ...fake.player };
+  const dual = { ...model, preloadPreview: vi.fn().mockResolvedValue(ready) };
+  renderHook(() =>
+    useSpacePreview({
+      model: dual as any,
+      preferences,
+      space: 'A',
+      active: true,
+      warmOnly: true,
+      join,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20500);
+  });
+  expect(model.releasePreview).toHaveBeenCalledExactlyOnceWith('lease');
+  expect(join).not.toHaveBeenCalled();
+});
+
+it('falls back to active playback if another viewer claimed the speculative slot', async () => {
+  fake.spare = { ...fake.player, play: vi.fn() };
+  const dual = {
+    ...model,
+    preloadPreview: vi.fn().mockResolvedValue({ ...ready, leaseId: 'warm' }),
+    promotePreview: vi.fn().mockRejectedValue({ status: 410 }),
+  };
+  model.preview.mockResolvedValue(ready);
+  const view = renderHook(
+    ({ warmOnly }) =>
+      useSpacePreview({
+        model: dual as any,
+        preferences,
+        space: 'A',
+        active: true,
+        warmOnly,
+        join,
+      }),
+    { initialProps: { warmOnly: true } },
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+  await act(async () => view.rerender({ warmOnly: false }));
+  expect(dual.releasePreview).toHaveBeenCalledWith('warm');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(150);
+  });
+  expect(model.preview).toHaveBeenCalledOnce();
+  expect(view.result.current.availability).toBe('ready');
 });

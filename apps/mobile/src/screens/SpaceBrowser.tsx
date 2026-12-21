@@ -14,6 +14,7 @@ import { SvgResource } from '../ui/SvgResource';
 /** Only the settled card owns an HLS preview; directory browsing never creates RTC membership. */
 export function SpaceBrowser({
   browser,
+  hidden = false,
   join,
   busy,
   joinError,
@@ -23,6 +24,7 @@ export function SpaceBrowser({
   active,
   onPreferences,
 }: {
+  hidden?: boolean;
   browser: ReturnType<typeof useSpaceBrowser>;
   join: (name: string, automatic?: boolean) => Promise<void>;
   model: ReturnType<typeof useConference>;
@@ -37,13 +39,21 @@ export function SpaceBrowser({
   const text = (key: string) => t(`meeting_tab.${key}`);
   const [height, setHeight] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [direction, setDirection] = useState(1);
+  const [fastSwipe, setFastSwipe] = useState(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const offset = useRef(0);
   const awaitingMomentum = useRef(false);
   const preview = useSpacePreview({
     model,
     space: browser.spaces[browser.index]?.name,
-    active: active && !dragging && !busy && preferencesReady && !!height,
+    active: active && !busy && preferencesReady,
+    warmOnly: hidden,
+    adjacent: (
+      browser.spaces[browser.index + direction] ?? browser.spaces[browser.index - direction]
+    )?.name,
+    dragging,
+    fastSwipe,
     inactiveReason: active ? 'swipe' : 'tab_change',
     preferences,
     join,
@@ -53,9 +63,13 @@ export function SpaceBrowser({
     clearTimeout(settleTimer.current);
     awaitingMomentum.current = false;
     if (!height) return;
-    browser.setIndex(
-      Math.max(0, Math.min(browser.spaces.length - 1, Math.round(offset.current / height))),
+    const next = Math.max(
+      0,
+      Math.min(browser.spaces.length - 1, Math.round(offset.current / height)),
     );
+    if (next !== browser.index) setDirection(Math.sign(next - browser.index));
+    browser.setIndex(next);
+    setFastSwipe(false);
     setDragging(false);
   };
   // Some native scrolls finish without a momentum-end event. Fall back to the
@@ -66,6 +80,15 @@ export function SpaceBrowser({
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(settle, 160);
   };
+  useEffect(() => {
+    if (hidden || !active) {
+      clearTimeout(settleTimer.current);
+      awaitingMomentum.current = false;
+      setDragging(false);
+      setFastSwipe(false);
+    }
+  }, [hidden, active]);
+  if (hidden) return null;
   const playing = preview.state.phase === 'playing';
   const countdown = playing && preferences.autoJoin;
   return (
@@ -92,12 +115,17 @@ export function SpaceBrowser({
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
             onScroll={(event) => {
+              if (
+                dragging &&
+                Math.abs(event.nativeEvent.contentOffset.y - browser.index * height) > height * 0.75
+              )
+                setFastSwipe(true);
               if (awaitingMomentum.current) scheduleSettle(event.nativeEvent.contentOffset.y);
             }}
             onScrollBeginDrag={() => {
               clearTimeout(settleTimer.current);
               awaitingMomentum.current = false;
-              preview.cancel();
+              setFastSwipe(false);
               setDragging(true);
             }}
             onScrollEndDrag={(event) => scheduleSettle(event.nativeEvent.contentOffset.y)}
@@ -141,20 +169,20 @@ export function SpaceBrowser({
                         <SvgResource type="logo" svgSize={160} />
                       </View>
                     </View>
-                    {selected && active && !dragging && (
-                      <VideoView
-                        key={item.name}
-                        player={preview.player}
-                        style={[
-                          StyleSheet.absoluteFill,
-                          { opacity: preview.availability === 'ready' ? 1 : 0 },
-                        ]}
-                        nativeControls={false}
-                        contentFit="contain"
-                        allowsPictureInPicture={false}
-                        onFirstFrameRender={preview.firstFrame}
-                      />
-                    )}
+                    {selected &&
+                      active &&
+                      preview.state.space === item.name &&
+                      preview.availability === 'ready' && (
+                        <VideoView
+                          key={item.name}
+                          player={preview.player}
+                          style={StyleSheet.absoluteFill}
+                          nativeControls={false}
+                          contentFit="contain"
+                          allowsPictureInPicture={false}
+                          onFirstFrameRender={preview.firstFrame}
+                        />
+                      )}
                     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                       <Svg width="100%" height="100%">
                         <Defs>

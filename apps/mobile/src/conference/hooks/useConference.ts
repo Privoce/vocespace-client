@@ -184,6 +184,15 @@ export function useConference(account: AccountModel) {
       return sendFeedback(api, body);
     },
     preview,
+    preloadPreview: async (space: string, signal: AbortSignal) => {
+      if (!api) throw new Error('SERVICE_NOT_CONFIGURED');
+      await api.ensureSession();
+      return api.sdk.native.preloadPreview(space, signal);
+    },
+    promotePreview: async (id: string, signal: AbortSignal) => {
+      if (!api) throw new Error('SERVICE_NOT_CONFIGURED');
+      await api.sdk.native.promotePreview(id, signal);
+    },
     releasePreview,
     renewPreview,
     state,

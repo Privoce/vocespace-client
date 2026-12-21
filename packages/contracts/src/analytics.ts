@@ -132,7 +132,7 @@ const fields: Record<AnalyticsEvent, string[]> = {
   account_password_reset: ['phase', 'step'],
   account_delete: ['phase'],
   space_create: ['phase', 'space_type'],
-  space_preview: ['phase', 'valid_play_seconds', 'end_reason'],
+  space_preview: ['preload_hit', 'switch_ms', 'phase', 'valid_play_seconds', 'end_reason'],
   space_join: ['phase', 'join_method', 'target', 'failure_stage'],
   space_leave: ['reason', 'duration_seconds'],
   media_change: ['phase', 'media_type', 'action'],
@@ -151,10 +151,10 @@ export function sanitizeAnalytics(
   for (const key of [...common, ...(event ? fields[event] || [] : [])]) {
     const value = input[key];
     if (enums[key] && typeof value === 'string' && enums[key].includes(value)) output[key] = value;
-    else if (['remember_me', 'has_attachment'].includes(key) && typeof value === 'boolean')
+    else if (['remember_me', 'has_attachment', 'preload_hit'].includes(key) && typeof value === 'boolean')
       output[key] = value;
     else if (
-      ['elapsed_ms', 'valid_play_seconds', 'duration_seconds'].includes(key) &&
+      ['elapsed_ms', 'switch_ms', 'valid_play_seconds', 'duration_seconds'].includes(key) &&
       typeof value === 'number' &&
       Number.isFinite(value) &&
       value >= 0

@@ -24,12 +24,17 @@ export function createPreviewController(ports: PreviewPorts) {
   let previousPosition: number | undefined;
   let totalPlayingMs = 0;
   let trackedPlaying = false;
+  let paused = false;
+  let preloadHit = false;
+  let switched = false;
   let terminal = true;
   const playing = () => {
     if (trackedPlaying || terminal) return;
     trackedPlaying = true;
     ports.analytics?.track('space_preview', {
       phase: 'playing',
+      preload_hit: preloadHit,
+      ...(switched ? { switch_ms: ports.now() - startedAt } : {}),
       elapsed_ms: ports.now() - startedAt,
       source: 'plaza',
       valid_play_seconds: 0,
@@ -93,7 +98,15 @@ export function createPreviewController(ports: PreviewPorts) {
     firstFrame(generation: number) {
       if (generation === version && allowed) playing();
     },
-    activate(space: string, enabled: boolean) {
+    pauseCountdown(value: boolean) {
+      if (paused === value) return;
+      paused = value;
+      previousPosition = undefined;
+      lastProgressAt = undefined;
+    },
+    activate(space: string, enabled: boolean, hit = false) {
+      switched = !!state.space && state.space !== space;
+      preloadHit = hit;
       finish('swipe');
       startedAt = ports.now();
       trackedPlaying = false;
@@ -106,7 +119,7 @@ export function createPreviewController(ports: PreviewPorts) {
       set({ space, phase: 'loading', remainingMs: PREVIEW_JOIN_DELAY_MS, error: undefined });
       return version;
     },
-    /** Dragging, an obscuring dialog, inactive App or tab exit invalidate late player callbacks. */
+    /** An obscuring dialog, inactive App or tab exit invalidate late player callbacks. */
     suspend(reason: 'swipe' | 'background' | 'tab_change' = 'swipe') {
       finish(reason);
       version++;
@@ -116,6 +129,7 @@ export function createPreviewController(ports: PreviewPorts) {
     },
     progress(generation: number, positionSeconds: number) {
       if (
+        paused ||
         generation !== version ||
         !allowed ||
         state.phase === 'joining' ||

@@ -119,6 +119,12 @@ export function createClient(options: ClientOptions) {
       async preview(spaceName: string, signal?: AbortSignal) {
         return json(await nativeRequest('api/v1/native/preview', 'POST', { spaceName }, signal), parseNativePreview);
       },
+      async preloadPreview(spaceName: string, signal?: AbortSignal) {
+        return json(await nativeRequest('api/v1/native/preview/preload', 'POST', { spaceName }, signal), parseNativePreview);
+      },
+      async promotePreview(leaseId: string, signal?: AbortSignal) {
+        return json(await nativeRequest('api/v1/native/preview/preload', 'PUT', { leaseId }, signal), () => undefined);
+      },
       async renewPreview(leaseId: string, signal?: AbortSignal) {
         return json(await nativeRequest('api/v1/native/preview', 'PUT', { leaseId }, signal), () => undefined);
       },

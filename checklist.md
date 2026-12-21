@@ -2,6 +2,12 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (12) TestFlight 封闭测试包（2026-12-18）
+
+- [x] 基于 `a4290f61797dbb7bed0946daeaea6545311b0558`，仅将 iOS buildNumber 从 11 调整为 12。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261218-193000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261218-193000/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 330 项测试通过。最终主 App / 广播扩展均为 1.0.1 (12)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`e0eae5a0058b781bba618d079d68cdf8bcb4d93caf541f18736896d5ef19a040`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (11) TestFlight 封闭测试包（2026-12-17）
 
 - [x] 基于 `b54beff7f7b702499894db02642b47d4a07d35fd`，仅将 iOS buildNumber 从 10 调整为 11。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261217-223000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261217-223000/ios/)。
@@ -1109,3 +1115,8 @@
 
 - [x] 修复滑动停稳判定、旧加载阻塞、请求超时和刷新重试。本地编码名额用满时可回收无人观看的源。330 个测试通过，含临时 Redis 与模拟 Egress 的多观众切换测试。API 构建、部署检查、边界和类型检查通过。
 - [ ] 发布后按[广场切换说明](docs/preview-plaza-2026-12-16.md)进行多房间真机回归和首帧计时。
+
+## 2026-12-21 广场 HLS 预加载
+
+- [x] 会议页首个空间静音预热 20 秒，广场按滑动方向预加载相邻空间，轻滑回弹保留播放。活动观看优先，增加首帧、切换耗时和命中统计。335 个测试通过，含临时 Redis 与模拟 Egress。类型检查、边界检查、API 构建和部署检查通过。
+- [ ] 先发布 API 再更新 Mobile，按[广场预览说明](docs/preview-plaza-2026-12-16.md)在 iOS 和 Android 真机验证连续滑动、回弹、后台释放、多人观看及首帧耗时。
