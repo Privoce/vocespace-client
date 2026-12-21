@@ -6,7 +6,7 @@ import { userHeartbeat } from '../lib/server/space-heartbeat';
 import { runDueCleanTasks } from '../lib/s3-clean';
 
 /** Each lane keeps its own lease and in-flight guard; a stalled auxiliary job cannot stop heartbeat. */
-function startLeasedLoop(key: string, work: (canContinue: () => boolean) => Promise<void>) {
+function startLeasedLoop(key: string, work: (canContinue: () => boolean) => Promise<void>, intervalMs = 15_000) {
   const owner = randomUUID();
   let stopped = false;
   let busy = false;
@@ -36,7 +36,7 @@ function startLeasedLoop(key: string, work: (canContinue: () => boolean) => Prom
       finally { busy = false; }
     }
   };
-  const timer = setInterval(() => { void tick(); }, 15_000);
+  const timer = setInterval(() => { void tick(); }, intervalMs);
   void tick();
   return () => { stopped = true; clearInterval(timer); };
 }
@@ -52,11 +52,11 @@ export function startWorker() {
   });
   const stopAuxiliary = startLeasedLoop('v1:worker:auxiliary:lease', async (canContinue) => {
     await reconcileSpaceBans();
-    if (canContinue()) await reconcilePreviews();
     if (canContinue() && (lastFileCleanup === undefined || Date.now() - lastFileCleanup >= 5 * 60_000)) {
       await runDueCleanTasks();
       if (canContinue()) lastFileCleanup = Date.now();
     }
   });
-  return () => { stopHeartbeat(); stopAuxiliary(); };
+  const stopPreviews = startLeasedLoop('v1:worker:preview:lease', reconcilePreviews, 5000);
+  return () => { stopHeartbeat(); stopAuxiliary(); stopPreviews(); };
 }

@@ -171,3 +171,27 @@ it('promotes the buffered lease in place and sacrifices standby before any activ
   expect(await redis.exists('v1:preview:preload:one')).toBe(0);
   expect((await native('C', false, shared.leaseId)).success).toBe(true);
 });
+
+it('returns starting without queuing retries and releases unrelated idle jobs during a slow RPC', async () => {
+  const redis = state.redis!;
+  await redis.flushdb();
+  const { reconcilePreviews } = await import('../services/api/preview/source');
+  await native('idle');
+  const [id, raw] = Object.entries(await redis.hgetall('v1:preview:jobs'))[0];
+  await redis.hset('v1:preview:jobs', id, JSON.stringify({ ...JSON.parse(raw), lastViewedAt: 0 }));
+  let fail!: (error: Error) => void;
+  const pending = new Promise<never>((_, reject) => { fail = reject; });
+  state.start.mockImplementationOnce(() => pending);
+  try {
+    expect((await native('slow', true)).status).toBe('starting');
+    expect((await native('slow')).status).toBe('starting');
+    await reconcilePreviews();
+    expect(await redis.hexists('v1:preview:jobs', id)).toBe(0);
+    expect(state.start).toHaveBeenCalledTimes(2);
+  } finally {
+    fail(new Error('no response'));
+  }
+  await vi.waitFor(async () => expect(await redis.exists('v1:preview:start-backoff')).toBe(1));
+  expect((await native('slow')).status).toBe('unavailable');
+  expect(state.start).toHaveBeenCalledTimes(2);
+});

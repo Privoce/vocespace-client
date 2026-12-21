@@ -198,6 +198,26 @@ async function makeRoom(space: string, limit: number, preload: boolean) {
   });
 }
 
+// One API writer. A slow LiveKit RPC keeps its reservation until it settles.
+// Polls must not join the room lock queue or launch another encoder.
+const pendingStarts = new Set<string>();
+export async function pollPreview(space: string, preload: boolean) {
+  if (pendingStarts.has(space)) return 'starting' as const;
+  pendingStarts.add(space);
+  const launch = ensurePreview(space, preload).finally(() => pendingStarts.delete(space));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      launch,
+      new Promise<'starting'>((resolve) => {
+        timer = setTimeout(() => resolve('starting'), 1200);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function ensurePreview(space: string, preload = false): Promise<PreviewJob | null> {
   const first = await tryPreview(space, preload);
   if (!first || !('fullAt' in first)) return first;
@@ -241,6 +261,7 @@ async function tryPreview(
       await stopJob(job, 'replaced');
     }
     const local = conf.preview.storage === 'local';
+    if (local && (await previewRedis().get('v1:preview:start-backoff'))) return null;
     if (local && !(await inspectCache(conf.preview.local).catch(() => false))) return null;
     const limit = Math.max(1, Math.min(20, conf.preview.maxSources));
     const job: PreviewJob = {
@@ -295,11 +316,11 @@ async function tryPreview(
         {
           awaitStartSignal: true,
           encodingOptions: new EncodingOptions({
-            width: 720,
-            height: 1280,
+            width: local ? 540 : 720,
+            height: local ? 960 : 1280,
             framerate: 15,
             keyFrameInterval: 1,
-            videoBitrate: 1000,
+            videoBitrate: local ? 600 : 1000,
             audioBitrate: 64,
           }),
         },
@@ -314,6 +335,12 @@ async function tryPreview(
       // An uncertain RPC may have started a job. Keep it for worker reconciliation, never double start.
       job.status = 'stopping';
       await saveJob(job);
+      if (local) {
+        // Give the worker time to release resources. Existing sources still play.
+        await previewRedis().set('v1:preview:start-backoff', '1', 'EX', 3);
+        console.warn('HLS encoder start failed', { elapsedMs: Date.now() - job.createdAt });
+        return null;
+      }
       throw new Error('PREVIEW_START_FAILED');
     }
   });
@@ -343,7 +370,10 @@ export async function reconcilePreviews() {
       console.error('Preview cache unavailable. Check mount and permissions.');
     }
   }
-  for (const candidate of jobs) {
+  await Promise.all(jobs.map(async (candidate) => {
+    // A pending start owns the room lock. Reconcile it next tick, including
+    // abandoned reservations after a restart (which have no in-process owner).
+    if (pendingStarts.has(candidate.space)) return;
     try {
       await withMediaMember('__preview__', candidate.space, async () => {
         const job = await readJob(candidate.id);
@@ -364,7 +394,7 @@ export async function reconcilePreviews() {
     } catch {
       /* Persisted stopping jobs retry; no capability or upstream error is logged. */
     }
-  }
+  }));
   if (!local && conf.s3) {
     const storage = new S3Client({
       region: conf.s3.region,

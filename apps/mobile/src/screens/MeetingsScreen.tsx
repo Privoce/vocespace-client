@@ -104,7 +104,6 @@ export function MeetingsScreen({
         preferences={preferences}
         onPreferences={onPreferences}
         preferencesReady={preferencesReady}
-        joinError={joinError}
         join={async (name, automatic) => {
           await model.join(name, nickname.trim() || '访客', undefined, false, {
             source: 'plaza',

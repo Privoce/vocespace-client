@@ -17,7 +17,6 @@ export function SpaceBrowser({
   hidden = false,
   join,
   busy,
-  joinError,
   model,
   preferences,
   preferencesReady,
@@ -33,7 +32,6 @@ export function SpaceBrowser({
   active: boolean;
   onPreferences: (patch: Partial<LocalSettings>) => void;
   busy: boolean;
-  joinError?: string;
 }) {
   const { t } = useI18n();
   const text = (key: string) => t(`meeting_tab.${key}`);
@@ -93,16 +91,6 @@ export function SpaceBrowser({
   const countdown = playing && preferences.autoJoin;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {(joinError || browser.error) && (
-        <View style={{ padding: 12 }}>
-          <Text accessibilityRole="alert" style={s.muted}>
-            {joinError || t('native_navigation.error')}
-          </Text>
-          <PrimaryButton type="ghost" size="small" onPress={browser.refresh}>
-            {t('native_settings.retry')}
-          </PrimaryButton>
-        </View>
-      )}
       <View style={{ flex: 1 }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
         {!!height && (
           <FlatList
@@ -148,7 +136,9 @@ export function SpaceBrowser({
                 <View accessibilityLabel="VoceSpace">
                   <SvgResource type="logo" svgSize={140} />
                 </View>
-                <Text style={s.muted}>{t('native_navigation.empty')}</Text>
+                <Text style={s.muted}>
+                  {t(browser.error ? 'native_navigation.error' : 'native_navigation.empty')}
+                </Text>
                 <PrimaryButton type="ghost" onPress={browser.refresh}>
                   {t('native_navigation.refresh')}
                 </PrimaryButton>
@@ -178,7 +168,7 @@ export function SpaceBrowser({
                           player={preview.player}
                           style={StyleSheet.absoluteFill}
                           nativeControls={false}
-                          contentFit="contain"
+                          contentFit="cover"
                           allowsPictureInPicture={false}
                           onFirstFrameRender={preview.firstFrame}
                         />

@@ -15,8 +15,8 @@ vi.mock('../src/conference/hooks/useSpacePreview', () => ({
   useSpacePreview: (options: unknown) => {
     mock.preview(options);
     return {
-      state: { phase: 'loading' },
-      availability: 'loading',
+      state: { phase: 'loading', space: 'A' },
+      availability: 'ready',
       cancel: mock.cancel,
       retry: mock.retry,
     };
@@ -25,7 +25,7 @@ vi.mock('../src/conference/hooks/useSpacePreview', () => ({
 vi.mock('../src/ui/controls', () => ({ IconOutline: () => null, PrimaryButton: () => null }));
 vi.mock('../src/ui/SvgResource', () => ({ SvgResource: () => null }));
 vi.mock('../src/screens/meetings/styles', () => ({ palette: {} }));
-vi.mock('expo-video', () => ({ VideoView: () => null }));
+vi.mock('expo-video', () => ({ VideoView: ({ contentFit }: any) => <div data-testid="video" data-fit={contentFit} /> }));
 vi.mock('react-native-svg', () => ({
   default: () => null,
   Defs: () => null,
@@ -56,12 +56,13 @@ vi.mock('react-native', () => ({
   },
 }));
 
-function Plaza() {
+function Plaza({ error = false }: { error?: boolean }) {
   const [index, setIndex] = useState(0);
   const browser = {
     spaces: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
     index,
     setIndex,
+    error,
     refresh: mock.refresh,
   };
   return (
@@ -127,4 +128,13 @@ it('keeps a bounced page active and chooses the next preload from the last settl
     );
   }
   expect(mock.cancel).not.toHaveBeenCalled();
+});
+
+it('fills the selected card without a top error or retry row over visible spaces', () => {
+  const view = render(<Plaza error />);
+  fireEvent.click(view.getByTestId('layout'));
+  expect(view.getByTestId('video').getAttribute('data-fit')).toBe('cover');
+  expect(view.queryByText('native_navigation.error')).toBeNull();
+  expect(view.queryByText('native_settings.retry')).toBeNull();
+  expect(view.getAllByLabelText('native_navigation.refresh')).toHaveLength(3);
 });

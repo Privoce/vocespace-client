@@ -14,7 +14,7 @@ import { AccessError, safeSegment } from './access';
 import { requireNative } from './native-auth';
 import { ApiRequest, ApiResponse } from './http';
 import {
-  ensurePreview,
+  pollPreview,
   previewObject,
   previewRedis,
   readJob,
@@ -141,7 +141,8 @@ export async function nativePreviewEndpoint(
     );
   }
   // A request can start one shared source; no business member, invitation, Socket or RTC token is issued to this viewer.
-  const job = await ensurePreview(body.spaceName, preload);
+  const job = await pollPreview(body.spaceName, preload);
+  if (job === 'starting') return response({ status: 'starting' });
   if (!job) return response({ status: 'unavailable' });
   try {
     const playlist = await previewObject(job, 'live.m3u8');

@@ -17,7 +17,7 @@ vi.mock('../services/api/native-auth', () => ({
   requireNative: async () => ({ token: 'token', principal: { id: 'session' } }),
 }));
 vi.mock('../services/api/preview/source', () => ({
-  ensurePreview: async () => fake.job,
+  pollPreview: async () => fake.job,
   previewObject: fake.object,
   validJob: async () => true,
   readJob: async () => fake.job,
