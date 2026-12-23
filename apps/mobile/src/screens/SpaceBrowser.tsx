@@ -11,24 +11,64 @@ import type { useSpaceBrowser } from '../conference/hooks/useSpaceBrowser';
 import { IconOutline, PrimaryButton } from '../ui/controls';
 import { palette as c } from './meetings/styles';
 import { SvgResource } from '../ui/SvgResource';
-/** Only the settled card owns an HLS preview; directory browsing never creates RTC membership. */
-export function SpaceBrowser({
-  browser,
-  hidden = false,
-  join,
-  busy,
-  model,
-  preferences,
-  preferencesReady,
-  active,
-  onPreferences,
+// Owned by the shell: Ant unmounts the selected pane on every tab switch.
+export function usePlazaPreview({
+  browser, model, active, visible, preferences, nickname,
 }: {
-  hidden?: boolean;
   browser: ReturnType<typeof useSpaceBrowser>;
-  join: (name: string, automatic?: boolean) => Promise<void>;
   model: ReturnType<typeof useConference>;
+  active: boolean;
+  visible: boolean;
   preferences: LocalSettings;
-  preferencesReady: boolean;
+  nickname: string;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const [direction, setDirection] = useState(1);
+  const [fastSwipe, setFastSwipe] = useState(false);
+  // Guests can enter Meetings directly from Welcome. Warm once until the
+  // first Home visit, without restarting the warm-up on subsequent tab changes.
+  const [startup, setStartup] = useState<'waiting' | 'warming' | 'done'>('waiting');
+  useEffect(() => {
+    if (active && visible) setStartup('done');
+    else if (active && startup === 'waiting') setStartup('warming');
+    else if (!active && startup === 'warming') setStartup('done');
+  }, [active, visible, startup]);
+  const warmOnly = active && !visible && startup !== 'done';
+  const preview = useSpacePreview({
+    model,
+    space: browser.spaces[browser.index]?.name,
+    active,
+    warmOnly,
+    hidden: !visible && !warmOnly,
+    adjacent: (
+      browser.spaces[browser.index + direction] ?? browser.spaces[browser.index - direction]
+    )?.name,
+    dragging,
+    fastSwipe,
+    inactiveReason: active && visible ? 'swipe' : 'tab_change',
+    preferences,
+    join: async (name, automatic) => {
+      await model.join(name, nickname.trim() || '访客', undefined, false, {
+        source: 'plaza',
+        method: automatic ? 'auto' : 'manual',
+      });
+    },
+  });
+  useEffect(() => {
+    if (!visible || !active) {
+      setDragging(false);
+      setFastSwipe(false);
+    }
+  }, [visible, active]);
+  return { preview, dragging, setDragging, setFastSwipe, setDirection };
+}
+
+export function SpaceBrowser({
+  browser, plaza, busy, preferences, active, onPreferences,
+}: {
+  browser: ReturnType<typeof useSpaceBrowser>;
+  plaza: ReturnType<typeof usePlazaPreview>;
+  preferences: LocalSettings;
   active: boolean;
   onPreferences: (patch: Partial<LocalSettings>) => void;
   busy: boolean;
@@ -36,26 +76,10 @@ export function SpaceBrowser({
   const { t } = useI18n();
   const text = (key: string) => t(`meeting_tab.${key}`);
   const [height, setHeight] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [direction, setDirection] = useState(1);
-  const [fastSwipe, setFastSwipe] = useState(false);
+  const { preview, dragging, setDragging, setFastSwipe, setDirection } = plaza;
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const offset = useRef(0);
   const awaitingMomentum = useRef(false);
-  const preview = useSpacePreview({
-    model,
-    space: browser.spaces[browser.index]?.name,
-    active: active && !busy && preferencesReady,
-    warmOnly: hidden,
-    adjacent: (
-      browser.spaces[browser.index + direction] ?? browser.spaces[browser.index - direction]
-    )?.name,
-    dragging,
-    fastSwipe,
-    inactiveReason: active ? 'swipe' : 'tab_change',
-    preferences,
-    join,
-  });
   useEffect(() => () => clearTimeout(settleTimer.current), []);
   const settle = () => {
     clearTimeout(settleTimer.current);
@@ -78,15 +102,6 @@ export function SpaceBrowser({
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(settle, 160);
   };
-  useEffect(() => {
-    if (hidden || !active) {
-      clearTimeout(settleTimer.current);
-      awaitingMomentum.current = false;
-      setDragging(false);
-      setFastSwipe(false);
-    }
-  }, [hidden, active]);
-  if (hidden) return null;
   const playing = preview.state.phase === 'playing';
   const countdown = playing && preferences.autoJoin;
   return (
@@ -147,7 +162,7 @@ export function SpaceBrowser({
             renderItem={({ item, index }) => {
               const selected = index === browser.index;
               return (
-                <View style={{ height, paddingHorizontal: 12, paddingBottom: 8 }}>
+                <View style={{ height, width: '100%' }}>
                   <View style={s.card}>
                     <View
                       style={[
@@ -327,10 +342,7 @@ const s = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: '#213B48',
-    borderRadius: 22,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#304854',
   },
   cardTop: {
     flexDirection: 'row',

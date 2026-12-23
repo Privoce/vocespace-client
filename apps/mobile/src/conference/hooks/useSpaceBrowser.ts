@@ -57,16 +57,18 @@ export function useSpaceBrowser(
   }, [model.configured, model.listSpaces, revision, open, active]);
   const browse = useCallback(
     async (direction: number) => {
-      if (switching.current || spaces.length < 2) return;
+      if (switching.current || spaces.length < 2) return false;
       const current = spaces.findIndex((item) => item.name === model.state.spaceName);
       const next = current + direction;
-      if (next < 0 || next >= spaces.length) return;
+      if (next < 0 || next >= spaces.length) return false;
       switching.current = true;
       try {
         if (await model.leave('browse')) {
           setIndex(next);
           setOpen(true);
+          return true;
         }
+        return false;
       } finally {
         switching.current = false;
       }

@@ -17,7 +17,7 @@ vi.mock('../src/ui/controls', () => ({
 }));
 vi.mock('../src/dev/MeetingPreview', () => ({ default: () => null }));
 vi.mock('../src/screens/AuthScreen', () => ({ AuthScreen: () => null }));
-vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
+vi.mock('../src/screens/SpaceBrowser', () => ({ usePlazaPreview: () => ({}) }));
 vi.mock('../src/screens/MeetingsScreen', () => ({ MeetingsScreen: () => null }));
 vi.mock('../src/screens/ProfileScreen', () => ({ ProfileScreen: () => null }));
 vi.mock('../src/legal/LegalPages', () => ({ LegalPages: ({ children }: { children: ReactNode }) => <>{children}</> }));

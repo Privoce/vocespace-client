@@ -352,3 +352,63 @@ it('falls back to active playback if another viewer claimed the speculative slot
   expect(model.preview).toHaveBeenCalledOnce();
   expect(view.result.current.availability).toBe('ready');
 });
+
+it('keeps only the muted current stream across tabs, then expires it after 20 seconds', async () => {
+  model.preview.mockResolvedValue(ready);
+  fake.spare = { ...fake.player, replaceAsync: vi.fn().mockResolvedValue(undefined) };
+  const dual = {
+    ...model,
+    preloadPreview: vi.fn().mockResolvedValue({ ...ready, leaseId: 'neighbor' }),
+  };
+  const view = renderHook(
+    ({ hidden }) => useSpacePreview({
+      model: dual as any, preferences: { ...preferences, autoJoin: true, previewMuted: false },
+      active: true, hidden, space: 'A', adjacent: 'B', join,
+    }),
+    { initialProps: { hidden: false } },
+  );
+  await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+  act(() => view.result.current.firstFrame());
+  const player = view.result.current.player;
+  expect(player.muted).toBe(false);
+  await act(async () => view.rerender({ hidden: true }));
+  expect(player.muted).toBe(true);
+  expect(model.releasePreview).toHaveBeenCalledWith('neighbor');
+  const advance = (seconds: number) => act(async () => {
+    for (let i = 0; i < seconds * 2; i++) {
+      await vi.advanceTimersByTimeAsync(500);
+      fake.progress({ currentTime: Date.now() / 1000 });
+    }
+  });
+  await advance(12);
+  expect(join).not.toHaveBeenCalled();
+  expect(model.releasePreview).not.toHaveBeenCalledWith('lease');
+  await act(async () => view.rerender({ hidden: false }));
+  expect(view.result.current.player).toBe(player);
+  expect(player.muted).toBe(false);
+  expect(model.preview).toHaveBeenCalledOnce();
+  expect(fake.player.replaceAsync).toHaveBeenCalledOnce();
+  await act(async () => view.rerender({ hidden: true }));
+  await advance(20);
+  expect(model.releasePreview).toHaveBeenCalledWith('lease');
+  expect(fake.player.replaceAsync).toHaveBeenLastCalledWith(null);
+  expect(view.result.current.state.phase).toBe('idle');
+});
+
+it('does not start a hidden preview or restore it behind a meeting', async () => {
+  model.preview.mockResolvedValue(ready);
+  const view = renderHook(
+    (props) => useSpacePreview({ model: model as any, preferences, space: 'A', join, ...props }),
+    { initialProps: { active: true, hidden: true } },
+  );
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(model.preview).not.toHaveBeenCalled();
+  view.rerender({ active: true, hidden: false });
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  view.rerender({ active: true, hidden: true });
+  view.rerender({ active: false, hidden: true });
+  expect(model.releasePreview).toHaveBeenCalledWith('lease');
+  view.rerender({ active: true, hidden: true });
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(model.preview).toHaveBeenCalledOnce();
+});

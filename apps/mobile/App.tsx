@@ -14,7 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { useAccount } from './src/account/hooks/useAccount';
-import { HomeScreen } from './src/screens/HomeScreen';
+import { useSpaceBrowser } from './src/conference/hooks/useSpaceBrowser';
+import { usePlazaPreview } from './src/screens/SpaceBrowser';
 import { MeetingsScreen } from './src/screens/MeetingsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { useLocalSettings } from './src/settings/hooks/useLocalSettings';
@@ -40,21 +41,31 @@ export function MobileShell() {
   const settings = useLocalSettings();
   // Keep the connection owner above Ant Design's selected Tab pane.
   const conference = useConference(account);
+  const browser = useSpaceBrowser(conference, true, account.ready && !account.screen && tab !== 'profile');
   useAnalyticsPage(!account.ready ? undefined : account.screen
     ? account.screen === 'welcome' ? undefined : account.screen === 'reset' ? 'reset_password' : account.screen === 'forgot' ? 'forgot_password' : account.screen
-    : conference.state.phase === 'joined' ? 'conference' : tab === 'meetings' ? undefined : tab,
+    : conference.state.phase === 'joined' ? 'conference' : tab === 'meetings' ? 'meetings_mine' : tab,
     true, account.screen ? 5 : 0);
   const nickname = account.signedIn
     ? account.profile.nickname
     : settings.settings.nickname.trim() || t('native_account.guest');
+  const plaza = usePlazaPreview({
+    model: conference,
+    browser,
+    visible: tab === 'home',
+    active: account.ready && !account.screen && settings.ready && !conference.hasPendingCleanup &&
+      (conference.state.phase === 'idle' || conference.state.phase === 'error'),
+    preferences: settings.settings,
+    nickname,
+  });
   const join = (space: string) => {
     if (!account.ready || !settings.ready || conference.hasPendingCleanup) return;
     setTab('meetings');
-    void conference.join(space, nickname, undefined, true, { source: tab === 'profile' ? 'profile' : 'home' });
+    void conference.join(space, nickname, undefined, true, { source: 'profile' });
   };
   const changeTab = async (next: Tab) => {
     if (next === tab) return;
-    if (tab === 'meetings' && !(await conference.leave())) return;
+    if (tab !== 'profile' && !(await conference.leave())) return;
     setTab(next);
   };
   return (
@@ -72,7 +83,7 @@ export function MobileShell() {
               account={account}
               onBrowse={() => {
                 account.browse();
-                setTab('home');
+                setTab('meetings');
               }}
             />
           ) : (
@@ -85,7 +96,7 @@ export function MobileShell() {
                 tabs: {
                   ...tabBarStyles.tabs,
                   // Ant's WithTheme retains merged styles; omission does not undo display:none.
-                  ...(tab === 'meetings' &&
+                  ...(tab !== 'profile' &&
                   (conference.state.phase === 'joined' ||
                     conference.state.phase === 'joining' ||
                     conference.hasPendingCleanup)
@@ -105,19 +116,14 @@ export function MobileShell() {
                     void changeTab(item.key);
                   }}
                 >
-                  {item.key === 'home' && (
-                    <HomeScreen
-                      model={conference}
-                      onJoin={join}
-                      openMeetings={() => {
-                        void changeTab('meetings');
-                      }}
-                    />
-                  )}
-                  {item.key === 'meetings' && (
+                  {item.key !== 'profile' && (
                     <MeetingsScreen
+                      section={item.key}
+                      browser={browser}
+                      plaza={plaza}
+                      openPlaza={() => setTab('home')}
                       account={account}
-                      active={tab === 'meetings'}
+                      active={tab === item.key}
                       onPreferences={settings.update}
                       model={conference}
                       nickname={nickname}
@@ -135,7 +141,7 @@ export function MobileShell() {
                       joining={!settings.ready || conference.hasPendingCleanup}
                       onJoin={join}
                       onBrowse={() => {
-                        void changeTab('meetings');
+                        void changeTab('home');
                       }}
                       onDelete={async (password) => {
                         if (!(await conference.leave())) return false;

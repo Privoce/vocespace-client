@@ -12,8 +12,10 @@ import { colors, ui } from '../theme';
 import { Input, PrimaryButton } from '../ui/controls';
 export function ManualJoin({
   model,
+  disabled,
   onJoin,
 }: {
+  disabled: boolean;
   model: ReturnType<typeof useConference>;
   onJoin: (space: string) => void;
 }) {
@@ -24,7 +26,7 @@ export function ManualJoin({
   const { state } = model;
   const busy = state.phase === 'joining' || state.phase === 'leaving';
   const submit = () => {
-    if (busy || !model.configured || model.hasPendingCleanup) return;
+    if (disabled || busy || !model.configured || model.hasPendingCleanup) return;
     const random = Crypto.randomUUID().replace(/-/g, '');
     const name =
       mode === 'demo' || !spaceName.trim()
@@ -103,7 +105,7 @@ export function ManualJoin({
         ),
         submit: (
           <PrimaryButton
-            disabled={busy || !model.configured || model.hasPendingCleanup}
+            disabled={disabled || busy || !model.configured || model.hasPendingCleanup}
             onPress={submit}
           >
             {t('common.start_metting')}

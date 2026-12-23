@@ -1,11 +1,11 @@
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import * as Crypto from 'expo-crypto';
+import type { useConference } from '../../conference/hooks/useConference';
 import type { NativeSpaceSummary } from '@vocespace/contracts';
 import type { AccountModel } from '../../account/hooks/useAccount';
 import { IconOutline, PrimaryButton } from '../../ui/controls';
 import { useI18n } from '../../i18n';
 import { useMySpaces } from './hooks/useMySpaces';
-import { RoomIllustration } from './RoomIllustration';
+import { ManualJoin } from '../ManualJoin';
 import { meetingTabStyles as s, palette as c } from './styles';
 export function MySpaces({
   account,
@@ -13,20 +13,21 @@ export function MySpaces({
   spaces,
   disabled,
   onJoin,
-  error,
+  model,
 }: {
   account: AccountModel;
   active: boolean;
   spaces: NativeSpaceSummary[];
   disabled: boolean;
   onJoin: (name: string, create: boolean) => void;
-  error?: string;
+  model: ReturnType<typeof useConference>;
 }) {
   const { t } = useI18n();
   const text = (key: string) => t(`meeting_tab.${key}`);
   const my = useMySpaces(account, active);
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={s.screen}
       contentContainerStyle={s.page}
       showsVerticalScrollIndicator={false}
@@ -133,58 +134,7 @@ export function MySpaces({
         })}
       </View>
       <View style={s.divider} />
-      <View style={{ gap: 8 }}>
-        <View style={[s.row, { justifyContent: 'space-between' }]}>
-          <Text style={s.section}>{text('create_heading')}</Text>
-          <Text style={[s.eyebrow, { fontSize: 6 }]}>CREATE A SPACE</Text>
-        </View>
-        <Text style={s.body}>{text('choose')}</Text>
-      </View>
-      <View style={[s.row, { alignItems: 'stretch', gap: 8 }]}>
-        {([
-          'meeting',
-          // 'watch', // Hidden until watch rooms are available.
-          // 'class', // Hidden until teaching rooms are available.
-        ] as const).map((kind) => (
-          <View
-            key={kind}
-            style={[s.typeCard, kind === 'meeting' && s.selected]}
-            accessibilityLabel={`${text(kind)}${kind !== 'meeting' ? ` · ${text('soon')}` : ''}`}
-          >
-            <View style={s.radio}>
-              <IconOutline
-                name={kind === 'meeting' ? 'check-circle' : 'clock-circle'}
-                size={14}
-                color={kind === 'meeting' ? c.accent : c.muted}
-              />
-            </View>
-            <View style={{ width: '100%', alignItems: 'center' }}>
-              <RoomIllustration kind={kind} size={78} />
-            </View>
-            <Text style={s.typeName}>{text(kind)}</Text>
-            <Text style={s.typeCaption}>{kind === 'meeting' ? 'JUST TALK' : text('soon')}</Text>
-          </View>
-        ))}
-      </View>
-      {error && (
-        <Text accessibilityRole="alert" style={{ color: '#FF8996' }}>
-          {error}
-        </Text>
-      )}
-      <PrimaryButton
-        disabled={disabled}
-        style={s.create}
-        onPress={() => {
-          const id = Crypto.randomUUID().replace(/-/g, '');
-          onJoin(`${id.slice(0, 4)}-${id.slice(4, 8)}`, true);
-        }}
-      >
-        <View style={[s.row, { width: '100%', justifyContent: 'space-between' }]}>
-          <IconOutline name="plus" size={20} color="#12303A" />
-          <Text style={{ color: '#12303A', fontWeight: '600' }}>{text('create')}</Text>
-          <IconOutline name="arrow-right" size={18} color="#12303A" />
-        </View>
-      </PrimaryButton>
+      <ManualJoin model={model} disabled={disabled} onJoin={(name) => onJoin(name, true)} />
     </ScrollView>
   );
 }

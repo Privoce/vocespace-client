@@ -29,9 +29,10 @@ export function useSpacePreview({
   space,
   adjacent,
   warmOnly = false,
+  hidden = false,
   dragging = false,
   fastSwipe = false,
-  active,
+  active: enabled,
   preferences,
   join,
   inactiveReason = 'swipe',
@@ -40,6 +41,7 @@ export function useSpacePreview({
   space?: string;
   adjacent?: string;
   warmOnly?: boolean;
+  hidden?: boolean;
   dragging?: boolean;
   fastSwipe?: boolean;
   active: boolean;
@@ -57,9 +59,25 @@ export function useSpacePreview({
     standby.current = undefined;
     await old?.dispose();
   }, []);
-  const latest = useRef({ model, join, preferences });
-  latest.current = { model, join, preferences };
+  const latest = useRef({ model, join, preferences, hidden, enabled });
+  latest.current = { model, join, preferences, hidden, enabled };
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  // Only a previously visible source may survive a tab change. Switching
+  // between two other tabs must not extend the deadline or start another room.
+  const [retained, setRetained] = useState<string>();
+  const active = enabled && (!hidden || (!!space && retained === space));
+  useEffect(() => {
+    if (!enabled || !foreground || !space || (hidden && retained !== space)) {
+      setRetained(undefined);
+      return;
+    }
+    if (!hidden) {
+      setRetained(space);
+      return;
+    }
+    const expiry = setTimeout(() => setRetained(undefined), 20_000);
+    return () => clearTimeout(expiry);
+  }, [enabled, foreground, space, hidden, retained]);
   const recoveries = useRef(0);
   const [revision, retry] = useState(0);
   const [availability, setAvailability] = useState<'loading' | 'unavailable' | 'error' | 'ready'>(
@@ -103,7 +121,10 @@ export function useSpacePreview({
       stop: async () => {
         await Promise.all([stop(), clearStandby()]);
       },
-      join: (name, automatic) => latest.current.join(name, automatic),
+      join: async (name, automatic) => {
+        if (latest.current.enabled && !latest.current.hidden)
+          await latest.current.join(name, automatic);
+      },
     }),
   );
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -119,6 +140,7 @@ export function useSpacePreview({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'active') {
+        setRetained(undefined);
         cancel('background');
         void clearStandby().catch(() => undefined);
       }
@@ -127,12 +149,14 @@ export function useSpacePreview({
     return () => subscription.remove();
   }, [cancel, clearStandby]);
   useEffect(() => {
-    controller.pauseCountdown(dragging);
-    if (current.current?.confirmed)
-      current.current.player.muted = preferences.previewMuted || fastSwipe;
-  }, [controller, dragging, fastSwipe, preferences.previewMuted]);
+    controller.pauseCountdown(hidden || dragging);
+    const run = current.current;
+    if (!run?.confirmed) return;
+    if (hidden) run.frame = false;
+    run.player.muted = hidden || preferences.previewMuted || fastSwipe;
+  }, [controller, hidden, dragging, fastSwipe, preferences.previewMuted]);
   const mute = useRef(true);
-  mute.current = preferences.previewMuted || fastSwipe;
+  mute.current = hidden || preferences.previewMuted || fastSwipe;
   useEffect(
     () => () => {
       void clearStandby().catch(() => undefined);
@@ -179,6 +203,10 @@ export function useSpacePreview({
     };
     const recover = (error: unknown) => {
       if (current.current !== run) return;
+      if (latest.current.hidden) {
+        setRetained(undefined);
+        return;
+      }
       if (recoveries.current >= 2) return fail(error);
       const delay = 500 * ++recoveries.current;
       clearTimeout(watchdog);
@@ -355,7 +383,7 @@ export function useSpacePreview({
     }, 20000);
     return () => clearTimeout(expiry);
   }, [warmOnly, active, foreground, clearStandby]);
-  const target = warmOnly ? space : adjacent;
+  const target = hidden ? undefined : warmOnly ? space : adjacent;
   useEffect(() => {
     if (
       !active ||
@@ -393,6 +421,7 @@ export function useSpacePreview({
     cancel,
     firstFrame: () => {
       if (
+        !hidden &&
         current.current &&
         current.current.player === visiblePlayer &&
         current.current.confirmed &&
@@ -403,7 +432,7 @@ export function useSpacePreview({
       }
     },
     join: () => {
-      void controller.join();
+      if (!hidden) void controller.join();
     },
     retry: () => {
       recoveries.current = 0;

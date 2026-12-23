@@ -2,6 +2,12 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS 1.0.1 (13) TestFlight 封闭测试包（2026-12-22）
+
+- [x] 基于 `bb55cb5d27d828fe3acedfe89c1f3d7c3e86e814`，仅将 iOS buildNumber 从 12 调整为 13。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261222-015000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261222-015000/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 269 项测试通过。最终主 App / 广播扩展均为 1.0.1 (13)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`34d4b04ea4c4b93dee337e7b610e6874a854c1be658cbde9dc8f85ae7d833e5f`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (12) TestFlight 封闭测试包（2026-12-18）
 
 - [x] 基于 `a4290f61797dbb7bed0946daeaea6545311b0558`，仅将 iOS buildNumber 从 11 调整为 12。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261218-193000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261218-193000/ios/)。
@@ -1130,3 +1136,13 @@
 
 - [x] 视频等比铺满，移除顶部入会错误栏，保留卡片刷新。337 个测试及 Mobile 类型检查通过。见 [HLS 调优记录](HLS调优.md)。
 - [ ] 在不同屏幕比例的 iOS 和 Android 设备上复核画面裁切和回弹。
+
+## Mobile 首页与会议入口调整
+
+- [x] 首页直接显示广场，会议页保留个人房间并嵌入临时房间、房间名和邀请链接表单。欢迎页加入会议进入会议页，个人中心浏览空间进入首页。预览及相邻空间预加载仅在首页运行，原会议页 20 秒静音预热不再触发。本次工作区 270 个测试、Mobile 类型检查和边界检查通过。
+- [ ] 真机回归首页自动加入、手动加入、会中滑动返回首页及退出确认。
+
+## Mobile 跨 Tab 预览复用
+
+- [x] 播放器由 App 持有。首页就绪后加载首路，访客从欢迎页直达会议时静音预热首路。离开首页暂停倒计时并释放相邻流，当前流静音保留最多 20 秒。入会、进入后台或打开认证页释放。覆盖上一节关于停止预热的说明。273 项测试及 Mobile 类型检查通过。
+- [ ] iOS 和 Android 真机核对跨 Tab 返回首帧、静音、流量及正式入会音频切换。

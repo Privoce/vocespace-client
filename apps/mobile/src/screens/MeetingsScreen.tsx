@@ -1,21 +1,21 @@
-import { useAnalyticsPage } from '../analytics/hooks/useAnalyticsPage';
-import { useState } from 'react';
 import type { AccountModel } from '../account/hooks/useAccount';
-import { MeetingTabHeader, type MeetingTab } from './meetings/MeetingTabHeader';
 import { MySpaces } from './meetings/MySpaces';
-import { meetingTabStyles } from './meetings/styles';
 import type { LocalSettings } from '../settings/model';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { RoomContext } from '@livekit/react-native';
-import { useSpaceBrowser } from '../conference/hooks/useSpaceBrowser';
+import type { useSpaceBrowser } from '../conference/hooks/useSpaceBrowser';
 import { ScreenSharePicker } from '../conference/ScreenSharePicker';
 import type { useConference } from '../conference/hooks/useConference';
 import { meetingFailure } from '../conference/meetingFailure';
 import { SharedMeetingRoom } from '../conference/SharedMeetingRoom';
-import { SpaceBrowser } from './SpaceBrowser';
+import { SpaceBrowser, type usePlazaPreview } from './SpaceBrowser';
 import { PrimaryButton } from '../ui/controls';
 import { colors, ui } from '../theme';
 export function MeetingsScreen({
+  section,
+  plaza,
+  browser,
+  openPlaza,
   model,
   account,
   active,
@@ -24,6 +24,10 @@ export function MeetingsScreen({
   preferences,
   preferencesReady,
 }: {
+  plaza: ReturnType<typeof usePlazaPreview>;
+  section: 'home' | 'meetings';
+  browser: ReturnType<typeof useSpaceBrowser>;
+  openPlaza: () => void;
   model: ReturnType<typeof useConference>;
   nickname: string;
   account: AccountModel;
@@ -32,18 +36,7 @@ export function MeetingsScreen({
   preferences: LocalSettings;
   preferencesReady: boolean;
 }) {
-  const [section, setSection] = useState<MeetingTab>(account.signedIn ? 'mine' : 'plaza');
-  const browser = useSpaceBrowser(model, true, active);
   const { state } = model;
-  useAnalyticsPage(
-    state.phase === 'joined'
-      ? 'conference'
-      : section === 'mine'
-        ? 'meetings_mine'
-        : 'meetings_plaza',
-    active,
-    1,
-  );
   const busy = state.phase === 'joining' || state.phase === 'leaving';
   const connected = state.phase === 'joined' && state.room;
   if (connected)
@@ -55,8 +48,7 @@ export function MeetingsScreen({
           conference={model}
           room={connected}
           onBrowse={async (direction) => {
-            await browser.browse(direction);
-            setSection('plaza');
+            if (await browser.browse(direction)) openPlaza();
           }}
         />
         <ScreenSharePicker room={connected} />
@@ -77,40 +69,29 @@ export function MeetingsScreen({
         </PrimaryButton>
       </View>
     );
-  const joinError = state.error != null ? meetingFailure(state.error) : undefined;
-  return (
-    <View style={meetingTabStyles.screen}>
-      <MeetingTabHeader selected={section} onSelect={setSection} />
-      {section === 'mine' && (
-        <MySpaces
-          account={account}
-          active={active}
-          spaces={browser.spaces}
-          disabled={!model.configured || !preferencesReady || !account.ready || account.busy}
-          error={joinError}
-          onJoin={(name, create) => {
-            void model.join(name, nickname.trim() || '访客', undefined, create, {
-              source: 'my_spaces',
-            });
-          }}
-        />
-      )}
-      <SpaceBrowser
-        hidden={section === 'mine'}
-        browser={browser}
+  if (section === 'meetings')
+    return (
+      <MySpaces
+        account={account}
         active={active}
-        busy={busy}
+        spaces={browser.spaces}
         model={model}
-        preferences={preferences}
-        onPreferences={onPreferences}
-        preferencesReady={preferencesReady}
-        join={async (name, automatic) => {
-          await model.join(name, nickname.trim() || '访客', undefined, false, {
-            source: 'plaza',
-            method: automatic ? 'auto' : 'manual',
+        disabled={!model.configured || !preferencesReady || !account.ready || account.busy}
+        onJoin={(name, create) => {
+          void model.join(name, nickname.trim() || '访客', undefined, create, {
+            source: 'my_spaces',
           });
         }}
       />
-    </View>
+    );
+  return (
+    <SpaceBrowser
+      browser={browser}
+      active={active}
+      busy={busy}
+      plaza={plaza}
+      preferences={preferences}
+      onPreferences={onPreferences}
+    />
   );
 }

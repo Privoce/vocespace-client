@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { SpaceBrowser } from '../src/screens/SpaceBrowser';
+import { SpaceBrowser, usePlazaPreview } from '../src/screens/SpaceBrowser';
 
 const mock = vi.hoisted(() => ({
   list: {} as any,
@@ -65,14 +65,16 @@ function Plaza({ error = false }: { error?: boolean }) {
     error,
     refresh: mock.refresh,
   };
+  const plaza = usePlazaPreview({
+    browser: browser as any, active: true, visible: true, preferences: {} as any,
+    model: {} as any, nickname: 'guest',
+  });
   return (
     <SpaceBrowser
       browser={browser as any}
       active
-      preferencesReady
+      plaza={plaza}
       preferences={{} as any}
-      model={{} as any}
-      join={vi.fn()}
       onPreferences={vi.fn()}
       busy={false}
     />
@@ -137,4 +139,25 @@ it('fills the selected card without a top error or retry row over visible spaces
   expect(view.queryByText('native_navigation.error')).toBeNull();
   expect(view.queryByText('native_settings.retry')).toBeNull();
   expect(view.getAllByLabelText('native_navigation.refresh')).toHaveLength(3);
+});
+
+it('warms a guest landing on meetings once and retains the current stream on later tab changes', () => {
+  const view = renderHook(
+    (visible: boolean) => usePlazaPreview({
+      browser: { index: 0, spaces: [{ name: 'A' }] } as any,
+      active: true, visible, model: {} as any, preferences: {} as any, nickname: 'guest',
+    }),
+    { initialProps: false },
+  );
+  expect(mock.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ space: 'A', warmOnly: true, hidden: false }),
+  );
+  view.rerender(true);
+  expect(mock.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ warmOnly: false, hidden: false }),
+  );
+  view.rerender(false);
+  expect(mock.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ warmOnly: false, hidden: true }),
+  );
 });
