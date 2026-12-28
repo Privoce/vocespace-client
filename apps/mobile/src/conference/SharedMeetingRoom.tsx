@@ -1,3 +1,4 @@
+import { memberCountLabel } from './meetingLabels';
 import { FullscreenViewport } from './FullscreenViewport';
 import { landscapeShare } from '@vocespace/ui';
 import { useAvoInteractions } from './hooks/useAvoInteractions';
@@ -316,9 +317,7 @@ export function SharedMeetingRoom({
                 model.panel === 'more'
                   ? undefined
                   : model.panel === 'participants'
-                    ? model
-                        .t('phone_meeting.members_count')
-                        .replace('$count', String(model.members.length))
+                    ? memberCountLabel(model.t, model.members.length)
                     : undefined,
               onBack:
                 model.panel === 'settings' && model.settings.selected

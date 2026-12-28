@@ -367,6 +367,8 @@ export default {
     device_error: 'Device operation failed. Try again.',
   },
   mobile_ui: {
+    member_one: '{count} member in this meeting',
+    member_many: '{count} members in this meeting',
     second_short: 's',
     font_error: "Icons could not load. Reopen the app.",
     tagline: "MAKE ROOM FOR YOUR PEOPLE",

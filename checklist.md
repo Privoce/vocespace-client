@@ -2,6 +2,14 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS / Android 1.0.1 正式发布候选包（2026-12-29）
+
+- [x] 基于 `b27ecb07d5672a3e6b8d1e31565c7fca4c5d832d`，将 iOS buildNumber 与 Android versionCode 从 15 更新为 16；构建前工作区干净。公开 API 为 `https://vocespace.com`。
+- [x] Mobile/UI 类型检查、依赖边界检查及 63 个测试文件 / 282 项测试通过。Node 24.12.0 / pnpm 10.27.0、Xcode 27.2 / iOS SDK 27.2、JDK 17.0.21 / Android SDK 与 Build Tools 36 / NDK 27.1.12297006。
+- [x] iOS App Store Connect IPA：[VoceSpace.ipa](build/mobile-20261229-003700/ios/export/VoceSpace.ipa)；Archive、导出配置、日志及检查文件见 [iOS 产物目录](build/mobile-20261229-003700/ios/)。主 App `com.privoce.vocespace` 与广播扩展均为 1.0.1 (16)，Apple Distribution 签名、Store profiles、App Group、Scene / ReplayKit、内置 API 检查通过。SHA-256：`ac9031f012df5552ac40b5f70937541717c934747d202495b6f69c0feedc45a8`。
+- [x] Android Google Play AAB：[VoceSpace-play-release.aab](build/mobile-20261229-003700/android/VoceSpace-play-release.aab)；Gradle 日志、清单、证书与校验记录见 [Android 产物目录](build/mobile-20261229-003700/android/)。`com.vocespace` 1.0.1 / versionCode 16 / target SDK 36，原 Play upload key 指纹匹配，bundletool 校验与固定上传证书后的 JAR strict 验签通过。Jarsigner 会提示 AGP AAB 条目顺序导致 JarInputStream 未流式识别签名；AAB 内容签名校验通过。派生 universal APK 仅作本地校验（debug 签名，不交付），apksigner、16 KB ZIP 对齐、40 个原生库 ELF 静态对齐、JS / API 均通过。AAB SHA-256：`4f646a6c63e3479923d0f13ac3bedbfcb8456154a2e7231807452479171c1676`。
+- [ ] 未上传 App Store Connect / Google Play、未发布或分发，未安装或完成真机会议/媒体验收。构建完成不代表已正式上线。
+
 ## iOS / Android 1.0.1 封闭测试包（2026-12-25）
 
 - [x] 基于 `7eb8642a7ed0bab5fc871515dc86f2e510329ea1`，将 iOS buildNumber 与 Android versionCode 更新为 15；保留并纳入本次构建前已存在的 Mobile/i18n 未提交修改。公开配置 API 为 `https://vocespace.com`。
@@ -1177,3 +1185,8 @@
 
 - [x] 登录与注册入口共用协议确认和 Supabase Google PKCE 流程，原生浏览器回调后复用现有账号存储、刷新与资料读取。282 个测试、类型检查、API 构建、架构检查和 iPad 模拟器 Debug 编译通过。配置中的 Supabase 已启用 Google，授权请求返回至 Google 的 302 跳转。
 - [ ] 部署 API，核对 Supabase 回调白名单，使用新 iOS 和 Android 开发包完成真实账号授权、返回、恢复及退出。见 [Mobile 登录说明](apps/mobile/README.md#google-登录)。
+
+## 会议语言回归
+
+- [x] 手动加入与会议连接页共用退出操作翻译，更多操作和成员面板共用人数文案。283 个测试及 Mobile 类型检查通过，清缓存导出的 iOS JS 包不含旧的“人在会议中”文本。
+- [ ] 在实际安装包切换语言后核对连接状态按钮和成员人数。

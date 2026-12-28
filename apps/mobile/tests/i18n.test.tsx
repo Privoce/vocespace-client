@@ -206,3 +206,17 @@ it('localizes nested meeting failures without losing API diagnostics', async () 
     expect(message).not.toContain('mobile_ui.');
   }
 });
+
+it('uses the active translator for cleanup actions and the Members subtitle', async () => {
+  const { createTranslator } = await import('@vocespace/i18n');
+  const { leaveActionLabel, memberCountLabel } = await import('../src/conference/meetingLabels');
+  const en = createTranslator('en');
+  expect(leaveActionLabel(en, 'joining')).toBe('Cancel joining');
+  expect(leaveActionLabel(en, 'error')).toBe('Retry leaving');
+  expect(leaveActionLabel(en, 'leaving')).toBe('Leaving');
+  expect(leaveActionLabel(en, 'joined')).toBe('Leave meeting');
+  expect(memberCountLabel(en, 1)).toBe('1 member in this meeting');
+  expect(memberCountLabel(en, 2)).toBe('2 members in this meeting');
+  expect(memberCountLabel(createTranslator('ru'), 1)).toBe('Участников на встрече: 1');
+  expect(memberCountLabel(createTranslator('zh'), 1)).toBe('会议成员：1 人');
+});

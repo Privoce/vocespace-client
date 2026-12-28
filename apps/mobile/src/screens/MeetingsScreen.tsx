@@ -1,3 +1,4 @@
+import { leaveActionLabel } from '../conference/meetingLabels';
 import { useI18n } from '../i18n';
 import type { AccountModel } from '../account/hooks/useAccount';
 import { MySpaces } from './meetings/MySpaces';
@@ -62,12 +63,8 @@ export function MeetingsScreen({
         {busy && <ActivityIndicator color={colors.accent} />}
         <Text style={ui.title}>{state.spaceName}</Text>
         {state.error != null && <Text style={ui.body}>{meetingFailure(state.error, t)}</Text>}
-        <PrimaryButton
-          onPress={() => {
-            void model.leave();
-          }}
-        >
-          {state.phase === 'joining' ? t('native_home.cancel') : t('native_home.retry_leave')}
+        <PrimaryButton disabled={state.phase === 'leaving'} onPress={() => void model.leave()}>
+          {leaveActionLabel(t, state.phase)}
         </PrimaryButton>
       </View>
     );

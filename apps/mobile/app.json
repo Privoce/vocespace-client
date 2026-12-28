@@ -10,11 +10,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.privoce.vocespace",
       "appleTeamId": "355Y8J4TGX",
-      "buildNumber": "15"
+      "buildNumber": "16"
     },
     "android": {
       "package": "com.vocespace",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/adaptive-foreground.png",
         "monochromeImage": "./assets/icons/adaptive-monochrome.png",

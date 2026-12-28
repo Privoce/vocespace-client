@@ -1,3 +1,4 @@
+import { memberCountLabel } from '../meetingLabels';
 import { mobileConfig } from '../../config';
 import { spaceInviteLink } from '../../conference/space-input';
 import { analytics } from '../../analytics';
@@ -151,7 +152,7 @@ export function useSharedMeetingRoom(
       id: 'members',
       icon: 'members',
       label: t('phone_meeting.members'),
-      description: t('phone_meeting.members_count').replace('$count', String(model.participants.length)),
+      description: memberCountLabel(t, members.length),
       onPress: () => open('participants'),
     },
     {

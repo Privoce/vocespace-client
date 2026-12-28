@@ -1,3 +1,4 @@
+import { leaveActionLabel } from '../conference/meetingLabels';
 import { mobileConfig } from '../config';
 import { useI18n } from '../i18n';
 import { resolveSpaceInput } from '../conference/space-input';
@@ -145,18 +146,8 @@ export function ManualJoin({
         />
       )}
       {model.hasPendingCleanup && (
-        <PrimaryButton
-          onPress={() => {
-            void model.leave();
-          }}
-        >
-          {t(
-            state.phase === 'joining'
-              ? 'native_home.cancel'
-              : state.phase === 'error'
-                ? 'native_home.retry_leave'
-                : 'native_home.leave',
-          )}
+        <PrimaryButton disabled={state.phase === 'leaving'} onPress={() => void model.leave()}>
+          {leaveActionLabel(t, state.phase)}
         </PrimaryButton>
       )}
     </View>

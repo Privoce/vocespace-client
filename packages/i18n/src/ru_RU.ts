@@ -368,6 +368,8 @@ export default {
     device_error: 'Ошибка устройства. Повторите попытку.',
   },
   mobile_ui: {
+    member_one: 'Участников на встрече: {count}',
+    member_many: 'Участников на встрече: {count}',
     second_short: 'с',
     font_error: "Не удалось загрузить значки. Перезапустите приложение.",
     tagline: "МЕСТО ДЛЯ БЛИЗКИХ",
