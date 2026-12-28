@@ -1,6 +1,6 @@
 import { getConfig } from '../lib/server/config';
 import { randomBytes, createHash } from 'node:crypto';
-import { accountObject, accountString } from '@vocespace/contracts';
+import { accountObject, accountString, GOOGLE_MOBILE_REDIRECT } from '@vocespace/contracts';
 import { AccountError, createAccountService } from '@vocespace/server-core';
 import { ApiRequest, ApiResponse } from '../http';
 import { accountConfig, createSupabaseAccountProvider } from './supabase';
@@ -38,7 +38,8 @@ function bearer(request: ApiRequest) {
 }
 export async function accountEndpoint(request: ApiRequest, action: string) {
   try {
-    const service = createAccountService(createSupabaseAccountProvider(accountConfig()));
+    const config = accountConfig();
+    const service = createAccountService(createSupabaseAccountProvider(config));
     if (action === 'callback' && request.method === 'GET') {
       const base = baseUrl();
       const destination = new URL('account/reset-password', base);
@@ -148,6 +149,37 @@ export async function accountEndpoint(request: ApiRequest, action: string) {
         !(await accountFlows.allow(`send-code:${hash}`, 1))
       )
         throw new AccountError(429, 'AUTH_RATE_LIMITED');
+    }
+    // Only the initiating native client receives the opaque flow secret.
+    // Keep the PKCE verifier out of the browser and separate from email flows.
+    if (action === 'google-start' || action === 'google-exchange') {
+      if (!(await accountFlows.allow('global', 200)))
+        throw new AccountError(429, 'AUTH_RATE_LIMITED');
+      const key = (secret: string) =>
+        createHash('sha256').update('google:' + secret).digest('hex');
+      if (action === 'google-start') {
+        const flowId = randomBytes(32).toString('hex');
+        const verifier = randomBytes(32).toString('base64url');
+        const url = new URL(config.url + '/auth/v1/authorize');
+        url.search = new URLSearchParams({
+          provider: 'google',
+          redirect_to: GOOGLE_MOBILE_REDIRECT,
+          prompt: 'select_account',
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+          code_challenge_method: 's256',
+        }).toString();
+        await accountFlows.write(key(flowId), { kind: 'google', verifier }, 600);
+        return ApiResponse.json({ flowId, url: url.toString() },
+          { headers: { 'Cache-Control': 'no-store' } });
+      }
+      const input = accountObject(body);
+      const flowId = accountString(input.flowId, 64);
+      const code = accountString(input.code);
+      const flow = await accountFlows.take(key(flowId)) as { kind?: string; verifier?: string } | null;
+      if (flow?.kind !== 'google' || !flow.verifier)
+        throw new AccountError(401, 'GOOGLE_FLOW_EXPIRED');
+      return ApiResponse.json(await service.exchange(code, flow.verifier),
+        { headers: { 'Cache-Control': 'no-store' } });
     }
     switch (action) {
       case 'registration-code':

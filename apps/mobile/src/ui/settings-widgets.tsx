@@ -266,7 +266,7 @@ export function SettingsPermissionTable({
     <ScrollView horizontal>
       <View style={{ borderTopWidth: 1, borderColor: '#303030' }}>
         <View style={{ flexDirection: 'row' }}>
-          {['RBAC', 'Owner', 'Manager', 'Participant', 'Guest'].map((name, i) => (
+          {['RBAC', t('mobile_ui.owner'), t('mobile_ui.manager'), t('mobile_ui.participant'), t('native_settings.guest')].map((name, i) => (
             <View
               key={name}
               style={[

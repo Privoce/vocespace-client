@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import type { AccountModel } from '../account/hooks/useAccount';
 import { MySpaces } from './meetings/MySpaces';
 import type { LocalSettings } from '../settings/model';
@@ -36,6 +37,7 @@ export function MeetingsScreen({
   preferences: LocalSettings;
   preferencesReady: boolean;
 }) {
+  const { t } = useI18n();
   const { state } = model;
   const busy = state.phase === 'joining' || state.phase === 'leaving';
   const connected = state.phase === 'joined' && state.room;
@@ -59,13 +61,13 @@ export function MeetingsScreen({
       <View style={ui.page}>
         {busy && <ActivityIndicator color={colors.accent} />}
         <Text style={ui.title}>{state.spaceName}</Text>
-        {state.error != null && <Text style={ui.body}>{meetingFailure(state.error)}</Text>}
+        {state.error != null && <Text style={ui.body}>{meetingFailure(state.error, t)}</Text>}
         <PrimaryButton
           onPress={() => {
             void model.leave();
           }}
         >
-          {state.phase === 'joining' ? '取消加入' : '重试退出'}
+          {state.phase === 'joining' ? t('native_home.cancel') : t('native_home.retry_leave')}
         </PrimaryButton>
       </View>
     );
@@ -78,7 +80,7 @@ export function MeetingsScreen({
         model={model}
         disabled={!model.configured || !preferencesReady || !account.ready || account.busy}
         onJoin={(name, create) => {
-          void model.join(name, nickname.trim() || '访客', undefined, create, {
+          void model.join(name, nickname.trim() || t('native_settings.guest'), undefined, create, {
             source: 'my_spaces',
           });
         }}

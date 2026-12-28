@@ -82,7 +82,7 @@ const enums: Record<string, readonly string[]> = {
     'unknown',
   ],
   phase: ['attempt', 'success', 'failure', 'cancelled', 'playing', 'ended'],
-  method: ['email_password', 'copy_link', 'system_share'],
+  method: ['email_password', 'google', 'copy_link', 'system_share'],
   step: ['send_code', 'resend_code', 'verify', 'reset'],
   space_type: ['meeting'],
   end_reason: ['swipe', 'join', 'background', 'tab_change', 'error'],

@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   avatar: vi.fn(),
   login: vi.fn(),
+  startGoogle: vi.fn(),
+  exchangeGoogle: vi.fn(),
+  browser: vi.fn(),
   register: vi.fn(),
   sendRegistrationCode: vi.fn(),
   verifyRegistration: vi.fn(),
@@ -22,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   setItem: vi.fn(),
   removeItem: vi.fn(),
 }));
+vi.mock('expo-web-browser', () => ({ openAuthSessionAsync: mocks.browser }));
 vi.mock('../src/account/client', () => ({
   configuredAccountClient: () => ({
     api: mocks,
@@ -277,4 +281,34 @@ it('waits for foreground account refresh when returning from the image picker', 
   } finally {
     listener.mockRestore();
   }
+});
+
+const authorization = {
+  url: 'https://example.test/auth/v1/authorize?provider=google&redirect_to=vocespace%3A%2F%2Fauth%2Fgoogle',
+  flowId: 'private-flow',
+};
+it('exchanges the Google callback once and restores the resulting account', async () => {
+  mocks.startGoogle.mockResolvedValue(authorization);
+  mocks.browser.mockResolvedValue({ type: 'success', url: 'vocespace://auth/google?code=one' });
+  mocks.exchangeGoogle.mockResolvedValue(session);
+  const hook = await setup();
+  await act(async () => { await hook.result.current.google(true); });
+  expect(mocks.exchangeGoogle).toHaveBeenCalledWith('private-flow', 'one');
+  expect(hook.result.current.signedIn).toBe(true);
+  expect(saved).toContain('refresh');
+  hook.unmount();
+  expect((await setup()).result.current.profile.id).toBe(user.id);
+});
+it.each([
+  { type: 'cancel' },
+  { type: 'success', url: 'vocespace://auth/google-other?code=one' },
+  { type: 'success', url: 'vocespace://auth/google?code=one&code=two' },
+])('ignores cancelled or invalid Google callbacks %j', async (result) => {
+  mocks.startGoogle.mockResolvedValue(authorization);
+  mocks.browser.mockResolvedValue(result);
+  const hook = await setup();
+  await act(async () => { await hook.result.current.google(true); });
+  expect(mocks.exchangeGoogle).not.toHaveBeenCalled();
+  expect(hook.result.current.signedIn).toBe(false);
+  if (result.type === 'cancel') expect(hook.result.current.error).toBeUndefined();
 });

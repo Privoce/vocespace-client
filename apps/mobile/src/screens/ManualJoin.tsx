@@ -133,7 +133,7 @@ export function ManualJoin({
       )}
       {state.error != null && (
         <Text accessibilityRole="alert" style={ui.body}>
-          {meetingFailure(state.error)}
+          {meetingFailure(state.error, t)}
         </Text>
       )}
       {busy && (

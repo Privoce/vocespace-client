@@ -22,6 +22,7 @@ export function usePlazaPreview({
   preferences: LocalSettings;
   nickname: string;
 }) {
+  const { t } = useI18n();
   const [dragging, setDragging] = useState(false);
   const [direction, setDirection] = useState(1);
   const [fastSwipe, setFastSwipe] = useState(false);
@@ -48,7 +49,7 @@ export function usePlazaPreview({
     inactiveReason: active && visible ? 'swipe' : 'tab_change',
     preferences,
     join: async (name, automatic) => {
-      await model.join(name, nickname.trim() || '访客', undefined, false, {
+      await model.join(name, nickname.trim() || t('native_settings.guest'), undefined, false, {
         source: 'plaza',
         method: automatic ? 'auto' : 'manual',
       });
@@ -279,7 +280,7 @@ export function SpaceBrowser({
                         >
                           {item.name}
                         </Text>
-                        <Text style={s.tag}>SPACE</Text>
+                        <Text style={s.tag}>{t('mobile_ui.space')}</Text>
                       </View>
                       {selected && preview.availability === 'error' && (
                         <Pressable
@@ -322,7 +323,7 @@ export function SpaceBrowser({
                         {selected && countdown && (
                           <Text style={{ color: c.accent, fontWeight: '700', fontSize: 18 }}>
                             {Math.ceil(preview.state.remainingMs / 1000)}
-                            <Text style={{ fontSize: 11 }}> s</Text>
+                            <Text style={{ fontSize: 11 }}> {t('mobile_ui.second_short')}</Text>
                           </Text>
                         )}
                         <IconOutline name="arrow-right" size={16} color="#C1E1EB" />

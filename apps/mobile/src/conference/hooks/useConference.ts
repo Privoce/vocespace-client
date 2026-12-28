@@ -68,13 +68,13 @@ export function useConference(account: AccountModel) {
       confirm: () =>
         new Promise<boolean>((resolve) =>
           Alert.alert(
-            '退出会议？',
+            translate.current('mobile_ui.leave_title'),
             controller.getSnapshot().room?.isOwner
               ? translate.current('native_settings.owner_leave_confirm')
-              : '你正在开启或使用麦克风、摄像头或屏幕共享。退出会停止发布。',
+              : translate.current('mobile_ui.leave_body'),
             [
-              { text: '继续会议', style: 'cancel', onPress: () => resolve(false) },
-              { text: '退出会议', style: 'destructive', onPress: () => resolve(true) },
+              { text: translate.current('mobile_ui.stay'), style: 'cancel', onPress: () => resolve(false) },
+              { text: translate.current('native_home.leave'), style: 'destructive', onPress: () => resolve(true) },
             ],
             { cancelable: true, onDismiss: () => resolve(false) },
           ),

@@ -1,4 +1,3 @@
-import { meetingFailure } from '../meetingFailure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { NativeSpaceSummary } from '@vocespace/contracts';
@@ -11,7 +10,7 @@ export function useSpaceBrowser(
   const [spaces, setSpaces] = useState<NativeSpaceSummary[]>([]);
   const [open, setOpen] = useState(initiallyOpen);
   const [index, setIndex] = useState(0);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const switching = useRef(false);
   useEffect(() => {
@@ -25,14 +24,14 @@ export function useSpaceBrowser(
         const items = (await model.listSpaces(abort.signal)).filter((item) => item.participantCount > 0);
         if (!abort.signal.aborted) {
           setSpaces(items);
-          setError(undefined);
+          setError(false);
           setIndex((previous) => Math.min(previous, Math.max(0, items.length - 1)));
         }
-      } catch (error) {
+      } catch {
         if (!abort.signal.aborted) {
           setSpaces([]);
           setIndex(0);
-          setError(meetingFailure(error));
+          setError(true);
         }
       } finally {
         pending = false;

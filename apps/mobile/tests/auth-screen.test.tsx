@@ -145,3 +145,15 @@ it('collects a new password before sending recovery mail, then shows only verifi
   expect(resetPassword).toHaveBeenCalledWith('person@example.test', '123456', 'new-password');
   expect(screen.getByRole('button', { name: 'native_account.login' })).toBeTruthy();
 });
+
+it.each(['login', 'register'])('requires consent but no password for Google on %s', async (mode) => {
+  const account = { ready: true, busy: false, screen: mode, google: vi.fn() } as unknown as AccountModel;
+  render(<AuthScreen account={account} onBrowse={vi.fn()} />);
+  const button = screen.getByRole('button', { name: 'native_auth_flow.google' });
+  fireEvent.click(button);
+  await act(async () => { mock.alert.mock.lastCall![2][0].onPress(); });
+  expect(account.google).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await act(async () => { mock.alert.mock.lastCall![2][1].onPress(); });
+  expect(account.google).toHaveBeenCalledOnce();
+});

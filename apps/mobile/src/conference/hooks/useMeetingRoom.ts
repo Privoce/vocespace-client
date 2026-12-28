@@ -57,11 +57,11 @@ export function useMeetingRoom(conference: ReturnType<typeof useConference>, roo
   useEffect(
     () =>
       onControl((event) => {
-        if (event === 'raise_cancel') setNotice('主持人暂未同意上麦，请稍后再试。');
-        if (event === 'invitation') setNotice('收到主持人的设备邀请，请点击下方按钮开启。');
-        if (event === 'revoked') setNotice('主持人已关闭你的设备权限。');
+        if (event === 'raise_cancel') setNotice(t('mobile_ui.declined'));
+        if (event === 'invitation') setNotice(t('mobile_ui.invited'));
+        if (event === 'revoked') setNotice(t('mobile_ui.revoked'));
       }),
-    [onControl],
+    [onControl, t],
   );
   return {
     directory,

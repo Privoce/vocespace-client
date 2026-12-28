@@ -37,7 +37,7 @@ export function MySpaces({
     >
       <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
         <View style={{ flex: 1, gap: 8 }}>
-          <Text style={s.eyebrow}>MAKE ROOM FOR YOUR PEOPLE</Text>
+          <Text style={s.eyebrow}>{t('mobile_ui.tagline')}</Text>
           <Text style={s.title}>
             {text('headline')}
             <Text style={{ color: c.accent }}>。</Text>

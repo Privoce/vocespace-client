@@ -32,7 +32,7 @@ export function useSharedMeetingRoom(
     name:
       model.directory?.participants?.[track.participant.identity]?.name ||
       track.participant.name ||
-      '参与者',
+      t('mobile_ui.participant'),
     raiseHand: model.directory?.participants?.[track.participant.identity]?.raiseHand,
     owner: model.directory?.participants?.[track.participant.identity]?.owner,
     manager: model.directory?.participants?.[track.participant.identity]?.manager,
@@ -50,7 +50,7 @@ export function useSharedMeetingRoom(
           model.directory?.participants?.[track.participant.identity]?.status ||
             'settings.general.status.online',
         )
-      : '重连中',
+      : t('common.socket_reconnect'),
     statusColor: connected ? '#28C776' : '#E5A54B',
     video:
       isTrackReference(track) &&
@@ -81,7 +81,9 @@ export function useSharedMeetingRoom(
   const actions: MeetingAction[] = (['microphone', 'camera', 'screen'] as const).map((device) => ({
     id: device,
     icon: device,
-    label: `${model.media[device] ? '关闭' : '开启'}${device === 'microphone' ? '麦克风' : device === 'camera' ? '摄像头' : '屏幕共享'}`,
+    label: device === 'screen'
+      ? t(model.media.screen ? 'common.stop_share' : 'common.share_screen')
+      : t(`mobile_ui.${model.media[device] ? 'off' : 'on'}_${device}`),
     active: model.media[device],
     restricted: !conference.signedIn && device !== 'microphone',
     muted: !model.media[device],
@@ -98,11 +100,11 @@ export function useSharedMeetingRoom(
     },
   }));
   actions.push(
-    { id: 'more', icon: 'more', label: '更多', onPress: () => open('more') },
+    { id: 'more', icon: 'more', label: t('more.title'), onPress: () => open('more') },
     {
       id: 'leave',
       icon: 'leave',
-      label: '退出会议',
+      label: t('native_home.leave'),
       danger: true,
       onPress: () => {
         void conference.leave();
@@ -149,7 +151,7 @@ export function useSharedMeetingRoom(
       id: 'members',
       icon: 'members',
       label: t('phone_meeting.members'),
-      description: `${model.participants.length} 人在会议中`,
+      description: t('phone_meeting.members_count').replace('$count', String(model.participants.length)),
       onPress: () => open('participants'),
     },
     {

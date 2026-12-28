@@ -21,7 +21,7 @@ export function useLocalSettings() {
         setSettings(current.current);
       })
       .catch(() => {
-        if (active) setError('暂时无法读取本机设置，可重新设置。');
+        if (active) setError('mobile_ui.read_settings');
       })
       .finally(() => {
         if (active) setReady(true);
@@ -47,7 +47,7 @@ export function useLocalSettings() {
         })
         .catch(() => {
           if (mounted.current && revision.current === version)
-            setError('设置尚未保存，请重新修改后重试。');
+            setError('mobile_ui.save_settings');
         });
     },
     [ready],

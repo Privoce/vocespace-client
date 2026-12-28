@@ -48,7 +48,7 @@ export function MobileShell() {
     true, account.screen ? 5 : 0);
   const nickname = account.signedIn
     ? account.profile.nickname
-    : settings.settings.nickname.trim() || t('native_account.guest');
+    : settings.settings.nickname.trim() || t('native_settings.guest');
   const plaza = usePlazaPreview({
     model: conference,
     browser,
@@ -161,6 +161,11 @@ export function MobileShell() {
     </SafeAreaView>
   );
 }
+function FontError() {
+  const { t } = useI18n();
+  return <Text style={ui.body}>{t('mobile_ui.font_error')}</Text>;
+}
+
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     antoutline: require('@ant-design/icons-react-native/fonts/antoutline.ttf'),
@@ -181,7 +186,7 @@ export default function App() {
           ) : (
             <SafeAreaView style={[styles.root, ui.page]}>
               {fontError ? (
-                <Text style={ui.body}>图标资源加载失败，请重新打开应用。</Text>
+                <NativeI18nProvider><FontError /></NativeI18nProvider>
               ) : (
                 <ActivityIndicator color={colors.accent} />
               )}

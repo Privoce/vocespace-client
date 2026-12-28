@@ -1,4 +1,6 @@
 import {
+  accountObject,
+  accountString,
   parseAccountUser,
   parseAccountSpaces,
   parseAccountSession,
@@ -50,6 +52,13 @@ export function createAccountClient(options: ClientOptions) {
     },
     async resetCode(email: string, code: string, password: string) {
       await request('reset-code', { email, code, password });
+    },
+    async startGoogle() {
+      const data = accountObject(await request('google-start'));
+      return { flowId: accountString(data.flowId, 64), url: accountString(data.url) };
+    },
+    async exchangeGoogle(flowId: string, code: string) {
+      return parseAccountSession(await request('google-exchange', { flowId, code }));
     },
     async login(email: string, password: string) {
       return parseAccountSession(await request('login', { email, password }));

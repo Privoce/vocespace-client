@@ -56,3 +56,15 @@ iOS 模拟器也需保留正常的构建签名；不要使用 `CODE_SIGNING_ALLO
 - `src/settings/hooks/`：本机偏好。
 
 组件、模型、纯控制器与平台适配文件保留在原模块目录；不为已移动 Hook 保留旧路径转发文件。
+
+## Google 登录
+
+登录和注册页使用同一个 Google 入口。与 Platform 共用服务端 `account.supabase` 配置，Google 提供方在 Supabase 中启用。移动端不需要 Google 客户端密钥。
+
+1. 在 Supabase Dashboard 的 Authentication → URL Configuration → Redirect URLs 添加精确地址 `vocespace://auth/google`，保留 Platform 的现有回调。Google Cloud 中继续使用 Supabase 的 HTTPS 回调。
+2. 部署包含 `POST /api/v1/account/google-start` 和 `POST /api/v1/account/google-exchange` 的 API，确认 Redis 可用。首次安装依赖后重建 iOS 和 Android 开发客户端，旧包仅刷新 JS 无法加载 expo-web-browser。
+3. 分别从登录和注册页测试。取消协议或关闭系统授权页应留在原页。确认协议并选账号后，应用应自动返回，个人中心应显示与 Platform 相同的账号。验证重启恢复和退出登录。
+
+API 生成 PKCE 验证值，Redis 保存 10 分钟，仅可消费一次。App 在内存中保留流程标识，系统浏览器回调只携带授权码。App 用标识和授权码向 API 换取现有账号会话。关闭 App 进程、超时或重复兑换时请重新发起登录。排查问题时避免记录完整回调 URL、流程标识和账号令牌。
+
+参考 [Supabase 移动端深链接](https://supabase.com/docs/guides/auth/native-mobile-deep-linking) 和 [PKCE 流程](https://supabase.com/docs/guides/auth/sessions/pkce-flow)。

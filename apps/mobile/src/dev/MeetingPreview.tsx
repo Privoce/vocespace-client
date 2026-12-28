@@ -1,4 +1,5 @@
 /** Development-only presentation harness. No account, API, RTC or device acquisition. */
+import { langOptions } from '@vocespace/i18n';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -41,19 +42,23 @@ const panels = [
   ['about_us', 'logo'],
 ] as const;
 export default function MeetingPreview() {
-  const { t } = useI18n();
+  const { t, locale, changeLocale } = useI18n();
   const [panel, setPanel] = useState('stage');
   const [raised, setRaised] = useState(false);
   const [selected, select] = useState<string>();
   const [draft, setDraft] = useState('');
-  const [status, setStatus] = useState('在线');
+  const [status, setStatus] = useState<string>();
   const [mic, setMic] = useState(false);
   const [guest, setGuest] = useState('allow');
-  const [messages, setMessages] = useState([
-    { id: '1', name: 'Lin', text: '晚上好，听得到吗？ 👋', local: false, time: '22:19' },
-    { id: '2', name: 'Mia', text: '听得到，声音很清楚！', local: false, time: '22:19' },
-  ]);
-  const members = ['访客', 'Lin', 'Mia'].map((name, index) => ({
+  const [sent, setSent] = useState<string[]>([]);
+  const messages = [
+    { id: '1', name: 'Lin', text: t('mobile_ui.sample_question'), local: false, time: '22:19' },
+    { id: '2', name: 'Mia', text: t('mobile_ui.sample_answer'), local: false, time: '22:19' },
+    ...sent.map((text, index) => ({
+      id: String(index + 3), name: t('native_settings.guest'), text, local: true, time: '22:20',
+    })),
+  ];
+  const members = [t('native_settings.guest'), 'Lin', 'Mia'].map((name, index) => ({
     id: String(index),
     name,
     local: index === 0,
@@ -118,7 +123,7 @@ export default function MeetingPreview() {
       id: 'members',
       icon: 'members',
       label: t('phone_meeting.members'),
-      description: '3 人在线',
+      description: t('mobile_ui.online', { count: members.length }),
       onPress: () => setPanel('members'),
     },
     {
@@ -151,10 +156,7 @@ export default function MeetingPreview() {
     onDraft: setDraft,
     onSend: () => {
       if (!draft.trim()) return;
-      setMessages([
-        ...messages,
-        { id: String(Date.now()), name: '访客', text: draft, local: true, time: '22:20' },
-      ]);
+      setSent((items) => [...items, draft]);
       setDraft('');
     },
     maxLength: 4000,
@@ -182,7 +184,7 @@ export default function MeetingPreview() {
         lowerHandLabel={t('more.app.raise.cancel')}
         onLowerHand={() => setRaised(false)}
         name="mobile-test"
-        status="3 在线"
+        status={t('mobile_ui.online', { count: members.length })}
         labels={{
           grid: t('phone_meeting.grid'),
           focusLayout: t('phone_meeting.focus_layout'),
@@ -302,7 +304,7 @@ export default function MeetingPreview() {
               <ScrollView>
                 <PhoneSettingsNavigation
                   hideHeader
-                  name="访客"
+                  name={t('native_settings.guest')}
                   hostLabel={t('more.participant.host')}
                   onlineLabel={t('phone_meeting.online')}
                   spaceName="mobile-test"
@@ -342,12 +344,13 @@ export default function MeetingPreview() {
                         introIcon: <SettingsIcon name="setting" size={24} color="#22CCEE" />,
                         language: (
                           <SettingsSelect
-                            value="zh"
+                            value={locale}
                             label={t('settings.general.lang')}
-                            options={[{ value: 'zh', label: '简体中文' }]}
+                            options={langOptions}
+                            onChange={changeLocale}
                           />
                         ),
-                        status: <SettingsInput value={status} onChangeText={setStatus} />,
+                        status: <SettingsInput value={status ?? t('phone_meeting.online')} onChangeText={setStatus} />,
                         saveStatus: (
                           <PhoneSettingsButton tone="primary">
                             {t('settings.general.status.define.save')}
@@ -379,7 +382,7 @@ export default function MeetingPreview() {
                         introIcon: <SettingsIcon name="auth" size={24} color="#22CCEE" />,
                         microphone: <SettingsToggle value={mic} onChange={setMic} />,
                         camera: <SettingsToggle value={false} disabled />,
-                        table: <Text style={{ color: '#E7EDF5' }}>RBAC · UI preview</Text>,
+                        table: <Text style={{ color: '#E7EDF5' }}>{t('mobile_ui.rbac_preview')}</Text>,
                         save: null,
                       },
                     })}

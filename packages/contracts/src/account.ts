@@ -1,4 +1,6 @@
 import { ContractError } from './connection';
+export const GOOGLE_MOBILE_REDIRECT = 'vocespace://auth/google';
+
 export interface AccountUser {
   id: string;
   email: string;

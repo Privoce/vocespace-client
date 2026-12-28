@@ -2,6 +2,27 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS / Android 1.0.1 封闭测试包（2026-12-25）
+
+- [x] 基于 `7eb8642a7ed0bab5fc871515dc86f2e510329ea1`，将 iOS buildNumber 与 Android versionCode 更新为 15；保留并纳入本次构建前已存在的 Mobile/i18n 未提交修改。公开配置 API 为 `https://vocespace.com`。
+- [x] Mobile/UI 类型检查、依赖边界检查及 62 个测试文件 / 275 项测试通过。Node 24.12.0、pnpm 10.27.0、JDK 17.0.21、Xcode 27.2、iOS SDK 27.2、Android SDK/Build Tools 36、NDK 27.1.12297006。
+- [x] iOS TestFlight IPA：[VoceSpace.ipa](build/mobile-20261225-231756/ios/export/VoceSpace.ipa)；归档、导出配置、日志及检查产物见 [iOS 产物目录](build/mobile-20261225-231756/ios/)。主 App `com.privoce.vocespace` 与广播扩展均为 1.0.1 (15)，Apple Distribution 签名、Store provisioning profiles、App Group、Scene / ReplayKit、内置 API 检查通过。IPA SHA-256：`69361b2a8a45e297668d198038316f2f619af1344326fa1153ddb882c91664dc`。
+- [x] Google Play AAB：[VoceSpace-play-release.aab](build/mobile-20261225-231756/android/VoceSpace-play-release.aab)；Android 构建日志、清单、证书与校验记录见 [Android 产物目录](build/mobile-20261225-231756/android/)。`com.vocespace` 1.0.1 / versionCode 15 / target SDK 36；原 Play upload key 指纹匹配，bundletool 与固定上传证书后的 JAR strict 验签通过。派生本地 APK 仅作校验（debug 签名，不交付），apksigner、16 KB ZIP/ELF 对齐、内置 JS/API 均通过。AAB SHA-256：`cfbc673d0441f41aa4b8b899388ac8f1e0bc5c49e246f110156ecfbc175187eb`。
+- [ ] 未上传 TestFlight 或 Play、未分发或安装；iOS/Android 真机会议与媒体验收未执行。
+
+## Android 1.0.1 (versionCode 14) Google Play 封闭测试 AAB（2026-12-24）
+
+- [x] 基于 `7eb8642a7ed0bab5fc871515dc86f2e510329ea1`，保留工作区既有 iOS buildNumber 14，并将 Android versionCode 从 6 调整为 14。Google Play AAB：[VoceSpace-play-release.aab](build/mobile-20261224-211300/android/VoceSpace-play-release.aab)；构建日志、清单、证书与校验记录位于 [Android 产物目录](build/mobile-20261224-211300/android/)。
+- [x] Node 24.12.0 / pnpm 10.27.0 / JDK 17.0.21 / SDK 36 / NDK 27.1.12297006；Mobile/UI 类型、边界检查及 273 项测试通过。bundletool 校验通过；清单确认为 `com.vocespace`、1.0.1 / versionCode 14、target SDK 36。AAB 由原 Play upload key 签名，SHA-256 指纹与已配置上传证书一致（`6049D170E5442459C4D71E7A1A95506D7A3BF6F9CCFF8385F6665354AD96BEBF`）；`jarsigner -verify` 成功。默认本机信任库下 `-strict` 返回 4；将该上传公证书固定到本地产物目录的校验 truststore 后，`-strict` 返回 0。Jarsigner 仍报告 AGP AAB 条目顺序导致 JarInputStream 未流式识别签名，但 JarFile 签名校验与 bundletool 校验均通过。
+- [x] 从 AAB 生成的本地 universal APK 仅用于校验（debug 测试签名，不作为交付包）：`apksigner`、16 KB ZIP 对齐、40 个原生库的 ELF LOAD 对齐、内置 JS 与 API `https://vocespace.com` 均通过。AAB SHA-256：`a0a0e8334b0645f62cd8cfd647ea7eaa9be85c05f6463b209bc3d5b6d74db416`。
+- [ ] 未上传 Play、未分发或安装；未进行 Android 真机会议/媒体验收。此前单独构建的测试 APK 不是本次交付物。
+
+## iOS 1.0.1 (14) TestFlight 封闭测试包（2026-12-23）
+
+- [x] 基于 `7eb8642a7ed0bab5fc871515dc86f2e510329ea1`，仅将 iOS buildNumber 从 13 调整为 14。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261223-231200/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261223-231200/ios/)。
+- [x] Node 24.12.0 / pnpm 10.27.0；Mobile/UI 类型、边界检查及 273 项测试通过。最终主 App / 广播扩展均为 1.0.1 (14)，Apple Distribution 签名、Store 描述文件、App Group、Scene / ReplayKit、内置 JS 与 API `https://vocespace.com` 核验通过。IPA SHA-256：`1869e8720d6b2190e5b7dc4d98b6ea6f54e7c061254fff05314f878ccf1c832e`。
+- [ ] 未上传或分发，未安装或执行真机验收；需通过 App Store Connect / TestFlight 分发，真机启动与屏幕共享仍待回归。
+
 ## iOS 1.0.1 (13) TestFlight 封闭测试包（2026-12-22）
 
 - [x] 基于 `bb55cb5d27d828fe3acedfe89c1f3d7c3e86e814`，仅将 iOS buildNumber 从 12 调整为 13。本地 Release Archive 与 [TestFlight IPA](build/mobile-20261222-015000/ios/export/VoceSpace.ipa) 已生成；[归档、日志、配置及校验记录](build/mobile-20261222-015000/ios/)。
@@ -1146,3 +1167,13 @@
 
 - [x] 播放器由 App 持有。首页就绪后加载首路，访客从欢迎页直达会议时静音预热首路。离开首页暂停倒计时并释放相邻流，当前流静音保留最多 20 秒。入会、进入后台或打开认证页释放。覆盖上一节关于停止预热的说明。273 项测试及 Mobile 类型检查通过。
 - [ ] iOS 和 Android 真机核对跨 Tab 返回首帧、静音、流量及正式入会音频切换。
+
+## Mobile 国际化补漏
+
+- [x] 会议、设备邀请、聊天、广场、设置、权限表及开发预览文案接入中英俄词典。默认访客名称按语言回退，保留已保存的昵称。自动加入提示读取实际倒计时时长。检查 221 个静态翻译键，三套词典均存在。275 个测试、Mobile 类型和架构边界检查通过。
+- [ ] 真机切换语言复核邀请弹窗、俄文长按钮、权限表和聊天状态的显示。
+
+## Mobile Google 登录
+
+- [x] 登录与注册入口共用协议确认和 Supabase Google PKCE 流程，原生浏览器回调后复用现有账号存储、刷新与资料读取。282 个测试、类型检查、API 构建、架构检查和 iPad 模拟器 Debug 编译通过。配置中的 Supabase 已启用 Google，授权请求返回至 Google 的 302 跳转。
+- [ ] 部署 API，核对 Supabase 回调白名单，使用新 iOS 和 Android 开发包完成真实账号授权、返回、恢复及退出。见 [Mobile 登录说明](apps/mobile/README.md#google-登录)。

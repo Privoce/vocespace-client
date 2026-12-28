@@ -107,7 +107,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
         </PrimaryButton>
         {(verification || reset) && <PrimaryButton type="ghost" style={styles.primary}
           disabled={busy || m.seconds > 0} onPress={() => { void m.sendCode(); }}>
-          {auth('resend_code')}{m.seconds > 0 ? ` (${m.seconds}s)` : ''}
+          {auth('resend_code')}{m.seconds > 0 ? ` (${m.seconds}${t('mobile_ui.second_short')})` : ''}
         </PrimaryButton>}
         {!register && !recovery && <Pressable accessibilityRole="button" disabled={busy} onPress={() => open('forgot')}>
           <Text style={s.link}>{text('forgot')}</Text>
@@ -117,7 +117,7 @@ export function AuthScreen({ account, onBrowse }: { account: AccountModel; onBro
         </Pressable> : !verification && <>
           <Text style={[styles.section, { marginTop: 28 }]}>{flow('other_methods')}</Text>
           <PrimaryButton type="ghost" disabled={busy} style={{ ...styles.primary, ...styles.darkButton }}
-            onPress={() => Alert.alert(flow('google'), text('not_connected'))}>
+            onPress={() => { void m.google(); }}>
             <View style={styles.googleContent}>
               <SvgResource type="google" svgSize={22} />
               <Text style={styles.googleText}>{flow('google')}</Text>

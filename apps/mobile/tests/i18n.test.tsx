@@ -173,3 +173,36 @@ it('serializes rapid changes and reports persistence failure without reverting t
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.getByText('ru:Настройки')).toBeTruthy();
 });
+
+it('keeps mobile labels and interpolation placeholders aligned across locales', async () => {
+  const { translations, createTranslator } = await import('@vocespace/i18n');
+  const placeholders = (value: string) => (value.match(/\{\w+\}/g) ?? []).sort();
+  for (const language of ['en', 'zh', 'ru'] as const) {
+    const dictionary = translations[language];
+    expect(Object.keys(dictionary.mobile_ui).sort()).toEqual(Object.keys(translations.en.mobile_ui).sort());
+    for (const [key, value] of Object.entries(dictionary.mobile_ui)) {
+      expect(value.trim()).not.toBe('');
+      expect(placeholders(value)).toEqual(placeholders(translations.en.mobile_ui[key as keyof typeof dictionary.mobile_ui]));
+    }
+    const t = createTranslator(language);
+    expect(t('mobile_ui.invite_screen', { name: 'Alex' })).toContain('Alex');
+    expect(t('native_account.preview_hint', { seconds: 10 })).toContain('10');
+    expect(dictionary.common.whiteboard.title).toBeTruthy();
+  }
+});
+
+it('localizes nested meeting failures without losing API diagnostics', async () => {
+  const { createTranslator } = await import('@vocespace/i18n');
+  const { ApiError } = await import('@vocespace/client-sdk');
+  const { JoinError } = await import('../src/conference/join-error');
+  const { meetingFailure } = await import('../src/conference/meetingFailure');
+  const error = new JoinError('connect', new ApiError(403, 'GUEST_DENIED', 'denied'));
+  for (const locale of ['en', 'zh', 'ru'] as const) {
+    const t = createTranslator(locale);
+    const message = meetingFailure(error, t);
+    expect(message).toContain(t('mobile_ui.connect'));
+    expect(message).toContain(t('mobile_ui.GUEST_DENIED'));
+    expect(message).toContain('403 / GUEST_DENIED');
+    expect(message).not.toContain('mobile_ui.');
+  }
+});

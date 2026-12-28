@@ -6,6 +6,7 @@ import { ProfilePage } from '../account/ProfilePage';
 import { AboutContent } from '../ui/AboutContent';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PREVIEW_JOIN_DELAY_MS } from '../conference/preview-controller';
 import type { useLocalSettings } from '../settings/hooks/useLocalSettings';
 import type { AccountModel } from '../account/hooks/useAccount';
 import { useProfileScreen } from '../account/hooks/useProfileScreen';
@@ -327,7 +328,7 @@ export function ProfileScreen({
       </SettingsDialog>
       {(account.error || model.error) && (
         <Text accessibilityRole="alert" style={s.muted}>
-          {account.error ? t(account.error) : model.error}
+          {t(account.error || model.error!)}
         </Text>
       )}
       <SettingsDialog
@@ -388,6 +389,7 @@ export function ProfileScreen({
         {!signedIn && (
           <Input
             accessibilityLabel={text('nickname')}
+            placeholder={t('native_settings.guest')}
             value={model.settings.nickname}
             onChangeText={(nickname) => model.update({ nickname })}
             maxLength={30}
@@ -419,7 +421,7 @@ export function ProfileScreen({
           }
           last
         />
-        <Text style={s.muted}>{text('preview_hint')}</Text>
+        <Text style={s.muted}>{t('native_account.preview_hint', { seconds: PREVIEW_JOIN_DELAY_MS / 1000 })}</Text>
       </SettingsDialog>
     </ScrollView>
   );

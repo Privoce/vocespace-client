@@ -7,8 +7,11 @@ import { ApiError } from '@vocespace/client-sdk';
 import { parseAccountSession, type AccountSession, type AccountUser } from '@vocespace/contracts';
 import { configuredAccountClient } from '../client';
 import type { AuthMode } from '../model';
+import { googleSession, GoogleCancelled } from '../google';
 const prefsKey = (id: string) => `vocespace.account.preferences.${id}`;
 const errorKeys: Record<string, string> = {
+  GOOGLE_FLOW_EXPIRED: 'google_failed',
+  GOOGLE_FAILED: 'google_failed',
   ACCOUNT_STORAGE_UNAVAILABLE: 'storage_unavailable',
   PROFILE_UPDATE_FAILED: 'profile_failed',
   AVATAR_TOO_LARGE: 'avatar_size',
@@ -143,6 +146,10 @@ export function useAccount() {
       operation?.end('success');
       return true;
     } catch (error) {
+      if (error instanceof GoogleCancelled) {
+        operation?.end('cancelled');
+        return false;
+      }
       operation?.fail(error);
       if (active.current) setError(failure(error));
       return false;
@@ -151,34 +158,39 @@ export function useAccount() {
       if (active.current) setBusy(false);
     }
   }
+  const completeLogin = async (next: AccountSession, save: boolean) => {
+    remember.current = save;
+    try {
+      await persist(next);
+    } catch (error) {
+      await client!.api.logout(next.accessToken).catch(() => undefined);
+      session.current = undefined;
+      await client!.clear().catch(() => undefined);
+      throw error;
+    }
+    if (!active.current) return;
+    setUser(next.user);
+    setPreferences({ notifications: true, gestures: true });
+    setScreen(null);
+    // Profile is refreshed by /me, using the platform's existing user_info record.
+    try {
+      const current = await validated();
+      if (active.current) setUser(current);
+    } catch {
+      /* Login already succeeded; retry profile lookup on foreground. */
+    }
+  };
+  const google = (save: boolean) =>
+    run(async () => {
+      const next = await googleSession(client!.api);
+      await completeLogin(next, save);
+    }, 'account_login', { method: 'google', remember_me: save });
   const authenticate = (email: string, password: string, save: boolean, code?: string) =>
     run(async () => {
-      remember.current = save;
-      const result = {
-        session:
-          screen === 'register'
-            ? await client!.api.verifyRegistration(email, code || '')
-            : await client!.api.login(email, password),
-      };
-      try {
-        await persist(result.session);
-      } catch (error) {
-        await client!.api.logout(result.session.accessToken).catch(() => undefined);
-        session.current = undefined;
-        await client!.clear().catch(() => undefined);
-        throw error;
-      }
-      if (!active.current) return;
-      setUser(result.session.user);
-      setPreferences({ notifications: true, gestures: true });
-      setScreen(null);
-      // Profile is refreshed by /me, using the platform's existing user_info record.
-      try {
-        const current = await validated();
-        if (active.current) setUser(current);
-      } catch {
-        /* Login already succeeded; retry profile lookup on foreground. */
-      }
+      const next = screen === 'register'
+        ? await client!.api.verifyRegistration(email, code || '')
+        : await client!.api.login(email, password);
+      await completeLogin(next, save);
     }, screen === 'register' ? 'account_register' : 'account_login', screen === 'register' ? { step: 'verify' } : { method: 'email_password', remember_me: save });
   const logout = () =>
     run(async () => {
@@ -233,6 +245,7 @@ export function useAccount() {
       return client!.api.spaces(session.current!.accessToken);
     },
     authenticate,
+    google,
     updateNickname: async (nickname: string) => {
       await restoring.current;
       if (!active.current) return false;

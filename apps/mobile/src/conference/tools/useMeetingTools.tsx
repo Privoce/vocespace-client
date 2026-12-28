@@ -189,11 +189,11 @@ export function useMeetingTools(
       label: t('shared_meeting.image'),
       action: () => void run('upload'),
     },
-    { id: 'iframe', name: 'layout', label: 'Iframe', action: () => setInput(true) },
+    { id: 'iframe', name: 'layout', label: t('mobile_ui.iframe'), action: () => setInput(true) },
     {
       id: 'browser',
       name: 'global',
-      label: 'Cobrowse',
+      label: t('mobile_ui.cobrowse'),
       action: () => void run('create_hyperbeam'),
     },
     {
@@ -290,10 +290,10 @@ export function useMeetingTools(
             {p.mode === 'whiteboard'
               ? t('common.whiteboard.title')
               : p.mode === 'hyperbeam'
-                ? 'Cobrowse'
+                ? t('mobile_ui.cobrowse')
                 : p.mode === 'image'
                   ? t('shared_meeting.image')
-                  : 'Iframe'}
+                  : t('mobile_ui.iframe')}
           </Text>
           <Button
             appearance="icon"

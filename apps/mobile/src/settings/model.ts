@@ -5,7 +5,7 @@ export interface LocalSettings {
 }
 
 export const defaultSettings: LocalSettings = {
-  nickname: '访客', previewMuted: true, autoJoin: true,
+  nickname: '', previewMuted: true, autoJoin: true,
 };
 export const settingsKey = 'vocespace.local-settings.v1';
 

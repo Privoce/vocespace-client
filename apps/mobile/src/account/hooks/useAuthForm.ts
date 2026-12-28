@@ -71,7 +71,7 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
       flight.current = false;
     }
   };
-  const submit = async (consented = false): Promise<void> => {
+  const submit = async (method: 'email' | 'google' = 'email', consented = false): Promise<void> => {
     if (flight.current || account.busy) return;
     if ((account.screen === 'register' || account.screen === 'login') && !accepted && !consented) {
       flight.current = true;
@@ -83,7 +83,12 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
       if (!agree) { setInvalid('legal.accept_required'); return; }
       setAccepted(true);
       setInvalid(undefined);
-      return submit(true);
+      return submit(method, true);
+    }
+    if (method === 'google') {
+      setInvalid(undefined);
+      await account.google(remember);
+      return;
     }
     if (account.screen === 'register' && registrationStep === 'details' && registrationSent) {
       setRegistrationStep('code');
@@ -163,6 +168,7 @@ export function useAuthForm(account: AccountModel, confirmConsent: () => Promise
     setRemember,
     invalid,
     submit,
+    google: () => submit('google'),
     sendCode,
     seconds,
     registrationSent,

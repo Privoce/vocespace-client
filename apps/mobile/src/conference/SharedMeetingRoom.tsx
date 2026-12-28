@@ -208,19 +208,19 @@ export function SharedMeetingRoom({
             avoidKeyboard={false}
             name={conference.state.spaceName || room.raw.name}
             connected={model.connected}
-            status={model.connected ? `${model.participants.length} 在线` : '正在重新连接'}
+            status={model.connected ? model.t('mobile_ui.online', { count: model.participants.length }) : model.t('common.socket_reconnect')}
             labels={{
               grid: model.t('phone_meeting.grid'),
               focusLayout: model.t('phone_meeting.focus_layout'),
               page: model.t('phone_meeting.page'),
-              previous: '上一页',
-              next: '下一页',
+              previous: model.t('shared_meeting.previous'),
+              next: model.t('shared_meeting.next'),
               focus: model.t('phone_meeting.focus_layout'),
               unfocus: model.t('phone_meeting.grid'),
-              cameraOff: '摄像头关闭',
-              empty: '等待参与者',
-              chat: '会议聊天',
-              close: '关闭',
+              cameraOff: model.t('shared_meeting.camera_off'),
+              empty: model.t('shared_meeting.empty'),
+              chat: model.t('phone_meeting.chat'),
+              close: model.t('common.close'),
             }}
             Button={Button}
             Icon={Icon}
@@ -284,7 +284,7 @@ export function SharedMeetingRoom({
               {
                 id: 'share',
                 icon: 'copy',
-                label: '分享 Space 名称',
+                label: model.t('phone_meeting.share'),
                 onPress: () => {
                   model.open('share');
                 },
@@ -292,7 +292,7 @@ export function SharedMeetingRoom({
               {
                 id: 'members',
                 icon: 'members',
-                label: '会议成员',
+                label: model.t('phone_meeting.members'),
                 onPress: () => model.open('participants'),
               },
             ]}
@@ -402,12 +402,7 @@ export function SharedMeetingRoom({
                 {model.invitations.map((item) => (
                   <View key={item.id} style={ui.card}>
                     <Text style={ui.body}>
-                      {item.senderName} 邀请你开启
-                      {item.device === 'microphone'
-                        ? '麦克风'
-                        : item.device === 'camera'
-                          ? '摄像头'
-                          : '屏幕共享'}
+                      {model.t(`mobile_ui.invite_${item.device}`, { name: item.senderName })}
                     </Text>
                     <Button
                       disabled={!model.connected || !!model.media.busy}
@@ -415,7 +410,7 @@ export function SharedMeetingRoom({
                         void model.accept(item.device);
                       }}
                     >
-                      接受并开启设备
+                      {model.t('mobile_ui.accept')}
                     </Button>
                   </View>
                 ))}

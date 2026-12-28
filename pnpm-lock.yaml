@@ -14,7 +14,6 @@ patchedDependencies:
   '@expo/cli@55.0.36':
     hash: 325480e33ac16f5240b0aab732e36e9197ee1db54da6508d52ef1dffeee84222
     path: patches/@expo__cli@55.0.36.patch
-
   '@livekit/react-native-webrtc@144.2.0':
     hash: 96d3345b5204d0106ea0f9792e485f72528745a5f768fb02efd8b09023856e19
     path: patches/@livekit__react-native-webrtc@144.2.0.patch
@@ -186,6 +185,9 @@ importers:
       expo-video:
         specifier: 55.0.21
         version: 55.0.21(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)
+      expo-web-browser:
+        specifier: ~55.0.20
+        version: 55.0.20(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))
       livekit-client:
         specifier: 2.22.3
         version: 2.22.3(@types/dom-mediacapture-record@1.0.22)
@@ -5312,6 +5314,12 @@ packages:
     peerDependencies:
       expo: '*'
       react: '*'
+      react-native: '*'
+
+  expo-web-browser@55.0.20:
+    resolution: {integrity: sha512-masGrfbi/jqMezm/8cHHZ8chW+ifxumzt7QOCPiL+9aix0BSwuwDIBryEm2QPVmqJX51jckS0n245vWhwheQuQ==}
+    peerDependencies:
+      expo: '*'
       react-native: '*'
 
   expo@55.0.31:
@@ -14707,6 +14715,11 @@ snapshots:
     dependencies:
       expo: 55.0.31(@babel/core@7.29.7)(@expo/dom-webview@55.0.6)(react-dom@19.2.0(react@19.2.0))(react-native-webview@13.16.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native-worklets@0.7.4(@babel/core@7.29.7)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(typescript@5.9.2)
       react: 19.2.0
+      react-native: 0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)
+
+  expo-web-browser@55.0.20(expo@55.0.31)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)):
+    dependencies:
+      expo: 55.0.31(@babel/core@7.29.7)(@expo/dom-webview@55.0.6)(react-dom@19.2.0(react@19.2.0))(react-native-webview@13.16.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native-worklets@0.7.4(@babel/core@7.29.7)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(typescript@5.9.2)
       react-native: 0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0)
 
   expo@55.0.31(@babel/core@7.29.7)(@expo/dom-webview@55.0.6)(react-dom@19.2.0(react@19.2.0))(react-native-webview@13.16.0(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native-worklets@0.7.4(@babel/core@7.29.7)(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7)(@types/react@19.2.2)(react@19.2.0))(react@19.2.0)(typescript@5.9.2):
