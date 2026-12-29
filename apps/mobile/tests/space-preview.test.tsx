@@ -1,4 +1,5 @@
 vi.mock('expo-constants', () => ({ default: { expoConfig: { extra: {} } } }));
+import { parseSettings } from '../src/settings/model';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
@@ -55,14 +56,14 @@ function setup() {
         model,
         space,
         active,
-        preferences: { autoJoin: true, previewMuted: true, nickname: 'Guest' },
+        preferences: parseSettings('{"autoJoin":true,"previewMuted":true,"nickname":"Guest"}'),
         join,
       }),
     { initialProps: { space: 'A', active: true } },
   );
   return { ...hook, preview, releasePreview, join };
 }
-it('waits for a rendered frame, then joins after 10 seconds and unloads HLS before the join', async () => {
+it('keeps playing beyond the legacy delay and unloads HLS only on manual join', async () => {
   const { result, join, releasePreview, unmount } = setup();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(300);
@@ -77,12 +78,16 @@ it('waits for a rendered frame, then joins after 10 seconds and unloads HLS befo
       await vi.advanceTimersByTimeAsync(250);
       fake.events.get('timeUpdate')?.({ currentTime: 30 + i / 4 });
     });
-  expect(join).toHaveBeenCalledExactlyOnceWith('A', true);
+  expect(result.current.state.phase).toBe('playing');
+  expect(join).not.toHaveBeenCalled();
+  expect(releasePreview).not.toHaveBeenCalled();
+  await act(async () => { result.current.join(); });
+  expect(join).toHaveBeenCalledExactlyOnceWith('A');
   expect(fake.player.replaceAsync).toHaveBeenLastCalledWith(null);
   expect(releasePreview).toHaveBeenCalledWith('lease');
   unmount();
 });
-it('discards delayed A leases during A→B navigation and aborts playback/countdown on background', async () => {
+it('discards delayed A leases during A→B navigation and aborts playback on background', async () => {
   const { preview, releasePreview, rerender, result, join, unmount } = setup();
   let finish!: (value: unknown) => void;
   preview.mockImplementationOnce(
@@ -132,7 +137,7 @@ it('keeps unavailable previews manual and cancels before a short swipe can start
   await act(async () => {
     result.current.join();
   });
-  expect(join).toHaveBeenCalledExactlyOnceWith('A', false);
+  expect(join).toHaveBeenCalledExactlyOnceWith('A');
   unmount();
 });
 
@@ -189,7 +194,7 @@ it('keeps iOS at normal speed and allows manual join during a short stall', asyn
   expect(releasePreview).not.toHaveBeenCalled();
   expect(join).not.toHaveBeenCalled();
   await act(async () => { result.current.join(); });
-  expect(join).toHaveBeenCalledExactlyOnceWith('A', false);
+  expect(join).toHaveBeenCalledExactlyOnceWith('A');
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
   expect(releasePreview).toHaveBeenCalledExactlyOnceWith('lease');
   expect(fake.player.play).toHaveBeenCalledTimes(2);

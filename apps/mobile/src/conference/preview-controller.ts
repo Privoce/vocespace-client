@@ -1,26 +1,22 @@
 import { analyticsError } from '@vocespace/contracts';
 import type { Analytics } from '@vocespace/client-sdk';
-export const PREVIEW_JOIN_DELAY_MS = 10_000;
 export interface PreviewState {
   space?: string;
   phase: 'idle' | 'loading' | 'playing' | 'joining' | 'error';
-  remainingMs: number;
   error?: unknown;
 }
 interface PreviewPorts {
   analytics?: Analytics;
   now(): number;
   stop(): Promise<void>;
-  join(space: string, automatic?: boolean): Promise<void>;
+  join(space: string): Promise<void>;
 }
 /** Media readiness is supplied by the preview player, never by an RTC prejoin connection. */
 export function createPreviewController(ports: PreviewPorts) {
-  let state: PreviewState = { phase: 'idle', remainingMs: PREVIEW_JOIN_DELAY_MS };
+  let state: PreviewState = { phase: 'idle' };
   let version = 0;
   let startedAt = 0;
-  let firstFrameAt: number | undefined;
   let lastProgressAt: number | undefined;
-  let playingMs = 0;
   let previousPosition: number | undefined;
   let totalPlayingMs = 0;
   let trackedPlaying = false;
@@ -52,7 +48,6 @@ export function createPreviewController(ports: PreviewPorts) {
         ...(reason === 'error' ? { error_code: analyticsError(error) } : {}),
       });
   };
-  let autoJoin = true;
   let allowed = true;
   let joinFlight: Promise<void> | undefined;
   const listeners = new Set<() => void>();
@@ -61,14 +56,11 @@ export function createPreviewController(ports: PreviewPorts) {
     listeners.forEach((listener) => listener());
   };
   const resetPlayback = () => {
-    firstFrameAt = undefined;
     lastProgressAt = undefined;
     previousPosition = undefined;
-    playingMs = 0;
   };
-  const join = (automatic = false) => {
+  const join = () => {
     if (joinFlight || !allowed || !state.space || state.phase === 'joining') return joinFlight;
-    if (automatic && (!autoJoin || state.phase !== 'playing' || state.remainingMs > 0)) return;
     const space = state.space;
     const generation = version;
     finish('join');
@@ -78,7 +70,7 @@ export function createPreviewController(ports: PreviewPorts) {
         // The player must be fully released before the formal RTC acquires audio/video resources.
         await ports.stop();
         if (!allowed || generation !== version || state.space !== space) return;
-        await ports.join(space, automatic);
+        await ports.join(space);
       } catch (error) {
         if (generation === version) set({ phase: 'error', error });
       }
@@ -98,13 +90,13 @@ export function createPreviewController(ports: PreviewPorts) {
     firstFrame(generation: number) {
       if (generation === version && allowed) playing();
     },
-    pauseCountdown(value: boolean) {
+    pauseProgress(value: boolean) {
       if (paused === value) return;
       paused = value;
       previousPosition = undefined;
       lastProgressAt = undefined;
     },
-    activate(space: string, enabled: boolean, hit = false) {
+    activate(space: string, hit = false) {
       switched = !!state.space && state.space !== space;
       preloadHit = hit;
       finish('swipe');
@@ -114,9 +106,8 @@ export function createPreviewController(ports: PreviewPorts) {
       totalPlayingMs = 0;
       version++;
       allowed = true;
-      autoJoin = enabled;
       resetPlayback();
-      set({ space, phase: 'loading', remainingMs: PREVIEW_JOIN_DELAY_MS, error: undefined });
+      set({ space, phase: 'loading', error: undefined });
       return version;
     },
     /** An obscuring dialog, inactive App or tab exit invalidate late player callbacks. */
@@ -125,7 +116,7 @@ export function createPreviewController(ports: PreviewPorts) {
       version++;
       allowed = false;
       resetPlayback();
-      set({ phase: 'idle', remainingMs: PREVIEW_JOIN_DELAY_MS });
+      set({ phase: 'idle' });
     },
     progress(generation: number, positionSeconds: number) {
       if (
@@ -143,38 +134,31 @@ export function createPreviewController(ports: PreviewPorts) {
         positionSeconds > previousPosition &&
         lastProgressAt !== undefined
       ) {
-        // A stalled player must not accumulate wall-clock time towards joining.
+        // A stalled player must not accumulate wall-clock time in playback metrics.
         if (now - lastProgressAt > 1000) {
           resetPlayback();
         } else {
           const delta = Math.min(now - lastProgressAt, (positionSeconds - previousPosition) * 1000);
-          playingMs += delta;
           totalPlayingMs += delta;
         }
       }
       if (previousPosition !== undefined && positionSeconds <= previousPosition) return;
-      firstFrameAt ??= now;
       previousPosition = positionSeconds;
       lastProgressAt = now;
-      const remainingMs = Math.max(
-        0,
-        PREVIEW_JOIN_DELAY_MS - Math.min(now - firstFrameAt, playingMs),
-      );
-      set({ phase: 'playing', remainingMs });
-      if (remainingMs === 0) void join(true);
+      if (state.phase !== 'playing') set({ phase: 'playing' });
     },
     buffering(generation: number) {
       if (generation !== version || !allowed || state.phase === 'joining') return;
       resetPlayback();
-      set({ phase: 'loading', remainingMs: PREVIEW_JOIN_DELAY_MS });
+      set({ phase: 'loading' });
     },
     fail(generation: number, error: unknown) {
       if (generation === version && allowed && state.phase !== 'joining') {
         resetPlayback();
         finish('error', error);
-        set({ phase: 'error', error, remainingMs: PREVIEW_JOIN_DELAY_MS });
+        set({ phase: 'error', error });
       }
     },
-    join: () => join(false),
+    join,
   };
 }

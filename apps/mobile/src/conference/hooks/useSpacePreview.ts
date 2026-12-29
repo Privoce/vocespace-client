@@ -46,7 +46,7 @@ export function useSpacePreview({
   fastSwipe?: boolean;
   active: boolean;
   preferences: LocalSettings;
-  join: (space: string, automatic?: boolean) => Promise<void>;
+  join: (space: string) => Promise<void>;
   inactiveReason?: 'swipe' | 'tab_change';
 }) {
   const first = useVideoPlayer(null, configure);
@@ -121,9 +121,9 @@ export function useSpacePreview({
       stop: async () => {
         await Promise.all([stop(), clearStandby()]);
       },
-      join: async (name, automatic) => {
+      join: async (name) => {
         if (latest.current.enabled && !latest.current.hidden)
-          await latest.current.join(name, automatic);
+          await latest.current.join(name);
       },
     }),
   );
@@ -149,7 +149,7 @@ export function useSpacePreview({
     return () => subscription.remove();
   }, [cancel, clearStandby]);
   useEffect(() => {
-    controller.pauseCountdown(hidden || dragging);
+    controller.pauseProgress(hidden || dragging);
     const run = current.current;
     if (!run?.confirmed) return;
     if (hidden) run.frame = false;
@@ -183,7 +183,7 @@ export function useSpacePreview({
       player,
       confirmed: false,
       abort: new AbortController(),
-      generation: controller.activate(space, preferences.autoJoin, !!promoted),
+      generation: controller.activate(space, !!promoted),
       frame: false,
       lease: promoted,
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -334,7 +334,7 @@ export function useSpacePreview({
         )
           return;
         // A native view may miss the first-frame event. Advancing media time still
-        // proves liveness, but only a rendered frame can start the join countdown.
+        // proves liveness, but only a rendered frame counts toward playback metrics.
         if (currentTime > lastPosition) {
           lastPosition = currentTime;
           resuming = false;
@@ -366,7 +366,6 @@ export function useSpacePreview({
     controller,
     foreground,
     warmOnly,
-    preferences.autoJoin,
     revision,
     space,
     stop,

@@ -40,6 +40,7 @@ export function PhoneMeeting({
   renderTileActions,
   onFocusedChange,
   onMemberLongPress,
+  onLocalStatusPress,
   renderVideo,
   extraTiles = [],
   controls,
@@ -108,6 +109,7 @@ export function PhoneMeeting({
       <MeetingTileView
         key={item.id}
         item={item}
+        onStatusPress={item.local && !item.screen ? onLocalStatusPress : undefined}
         onLongPress={!item.local && onMemberLongPress ? () => onMemberLongPress(item) : undefined}
         rail={rail}
         Icon={Icon}

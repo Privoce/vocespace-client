@@ -82,6 +82,7 @@ export interface PhoneMeetingProps {
   lowerHandLabel?: string;
   renderAvatar?: (item: MeetingTile, compact: boolean) => ReactNode;
   renderTileActions?: (item: MeetingTile, focused: boolean, toggleFocus: () => void) => ReactNode;
+  onLocalStatusPress?: () => void;
   onMemberLongPress?: (item: MeetingTile) => void;
   onFocusedChange?: (focused: boolean) => void;
   renderVideo: (id: string) => ReactNode;

@@ -11,6 +11,7 @@ export function MeetingTileView({
   handLabel,
   onLowerHand,
   onLongPress,
+  onStatusPress,
   video,
   Icon,
   avatar,
@@ -25,12 +26,14 @@ export function MeetingTileView({
   height: number;
   handLabel?: string;
   onLowerHand?: () => void;
+  onStatusPress?: () => void;
   onLongPress?: () => void;
   video: ReactNode;
   avatar?: ReactNode;
   actions?: ReactNode;
   Icon?: ComponentType<MeetingIconProps>;
 }) {
+  const Status = onStatusPress ? Pressable : View;
   return (
     <Pressable
       onLongPress={onLongPress}
@@ -65,7 +68,7 @@ export function MeetingTileView({
         {actions}
       </View>
       <View
-        pointerEvents="none"
+        pointerEvents={onStatusPress ? 'box-none' : 'none'}
         style={[
           styles.metadata,
           compact
@@ -82,6 +85,7 @@ export function MeetingTileView({
         ]}
       >
         <View
+          pointerEvents="none"
           style={[
             styles.identity,
             compact && { maxWidth: '100%', backgroundColor: 'transparent', padding: 0 },
@@ -107,7 +111,13 @@ export function MeetingTileView({
           </Text>
         </View>
         {item.status && (
-          <View
+          <Status
+            {...(onStatusPress && {
+              accessibilityRole: 'button' as const,
+              accessibilityLabel: item.status,
+              onPress: onStatusPress,
+              hitSlop: 8,
+            })}
             style={[
               styles.status,
               compact && { maxWidth: '100%', backgroundColor: 'transparent', padding: 0 },
@@ -117,7 +127,7 @@ export function MeetingTileView({
             <Text numberOfLines={1} style={styles.statusText}>
               {item.status}
             </Text>
-          </View>
+          </Status>
         )}
       </View>
       {Icon && (

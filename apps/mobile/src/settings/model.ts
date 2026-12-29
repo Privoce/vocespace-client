@@ -1,11 +1,10 @@
 export interface LocalSettings {
   nickname: string;
   previewMuted: boolean;
-  autoJoin: boolean;
 }
 
 export const defaultSettings: LocalSettings = {
-  nickname: '', previewMuted: true, autoJoin: true,
+  nickname: '', previewMuted: true,
 };
 export const settingsKey = 'vocespace.local-settings.v1';
 
@@ -19,7 +18,6 @@ export function parseSettings(raw: string | null): LocalSettings {
       nickname: typeof saved.nickname === 'string' && saved.nickname.trim()
         ? saved.nickname.trim().slice(0, 30) : defaultSettings.nickname,
       previewMuted: typeof saved.previewMuted === 'boolean' ? saved.previewMuted : true,
-      autoJoin: typeof saved.autoJoin === 'boolean' ? saved.autoJoin : true,
     };
   } catch { return { ...defaultSettings }; }
 }

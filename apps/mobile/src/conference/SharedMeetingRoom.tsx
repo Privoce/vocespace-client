@@ -227,6 +227,10 @@ export function SharedMeetingRoom({
             Icon={Icon}
             tiles={model.tiles}
             onMemberLongPress={openMember}
+            onLocalStatusPress={() => {
+              model.settings.select('general');
+              model.open('settings');
+            }}
             renderAvatar={(item, compact) => (
               <View
                 style={

@@ -227,7 +227,7 @@ it('aborts an unresponsive preview request and retries automatically', async () 
   expect(fake.player.play).toHaveBeenCalledOnce();
 });
 
-it('silently warms the first stream, swaps both players, and preserves the countdown on bounce', async () => {
+it('silently warms the first stream, swaps both players, and preserves playback on bounce', async () => {
   const spare = {
     ...fake.player,
     muted: true,
@@ -272,13 +272,12 @@ it('silently warms the first stream, swaps both players, and preserves the count
     });
   await tick(1);
   await tick(1.5);
-  const remaining = view.result.current.state.remainingMs;
-  expect(remaining).toBe(9500);
+  expect(view.result.current.state.phase).toBe('playing');
   view.rerender({ ...plaza, dragging: true });
   for (let n = 2; n < 6; n++) await tick(n);
   view.rerender(plaza);
   await tick(6);
-  expect(view.result.current.state.remainingMs).toBe(remaining);
+  expect(view.result.current.state.phase).toBe('playing');
   expect(spare.replaceAsync).toHaveBeenCalledTimes(1);
   await act(async () => view.rerender({ ...plaza, space: 'B', adjacent: 'C' }));
   expect(dual.promotePreview.mock.calls.map((args) => args[0])).toEqual(['A', 'B']);

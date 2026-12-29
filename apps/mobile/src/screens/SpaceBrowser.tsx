@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { VideoView } from 'expo-video';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useSpacePreview } from '../conference/hooks/useSpacePreview';
-import { PREVIEW_JOIN_DELAY_MS } from '../conference/preview-controller';
 import type { useConference } from '../conference/hooks/useConference';
 import type { LocalSettings } from '../settings/model';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -48,10 +47,10 @@ export function usePlazaPreview({
     fastSwipe,
     inactiveReason: active && visible ? 'swipe' : 'tab_change',
     preferences,
-    join: async (name, automatic) => {
+    join: async (name) => {
       await model.join(name, nickname.trim() || t('native_settings.guest'), undefined, false, {
         source: 'plaza',
-        method: automatic ? 'auto' : 'manual',
+        method: 'manual',
       });
     },
   });
@@ -104,7 +103,6 @@ export function SpaceBrowser({
     settleTimer.current = setTimeout(settle, 160);
   };
   const playing = preview.state.phase === 'playing';
-  const countdown = playing && preferences.autoJoin;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ flex: 1 }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
@@ -291,7 +289,7 @@ export function SpaceBrowser({
                           <Text style={{ color: c.accent }}>{t('native_settings.retry')}</Text>
                         </Pressable>
                       )}
-                      <Pressable
+                      <PrimaryButton
                         accessibilityRole="button"
                         accessibilityLabel={text('join')}
                         disabled={
@@ -302,32 +300,10 @@ export function SpaceBrowser({
                           preview.state.phase === 'joining'
                         }
                         onPress={preview.join}
-                        style={({ pressed }) => [
-                          s.join,
-                          pressed && { backgroundColor: '#245061' },
-                          (!active || busy || dragging || !selected) && { opacity: 0.5 },
-                        ]}
+                        style={{ marginTop: 12 }}
                       >
-                        {selected && countdown && (
-                          <View
-                            style={[
-                              s.progress,
-                              {
-                                width: `${Math.min(100, Math.max(0, (1 - preview.state.remainingMs / PREVIEW_JOIN_DELAY_MS) * 100))}%`,
-                              },
-                            ]}
-                          />
-                        )}
-                        <Text style={s.joinText}>{text('join')}</Text>
-                        <View style={{ flex: 1 }} />
-                        {selected && countdown && (
-                          <Text style={{ color: c.accent, fontWeight: '700', fontSize: 18 }}>
-                            {Math.ceil(preview.state.remainingMs / 1000)}
-                            <Text style={{ fontSize: 11 }}> {t('mobile_ui.second_short')}</Text>
-                          </Text>
-                        )}
-                        <IconOutline name="arrow-right" size={16} color="#C1E1EB" />
-                      </Pressable>
+                        {text('join')}
+                      </PrimaryButton>
                     </View>
                   </View>
                 </View>
@@ -399,19 +375,4 @@ const s = StyleSheet.create({
     backgroundColor: c.text,
     transform: [{ rotate: '45deg' }],
   },
-  join: {
-    minHeight: 56,
-    marginTop: 12,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: c.accent,
-    backgroundColor: '#142F3AEF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    overflow: 'hidden',
-  },
-  joinText: { color: '#E3F5FA', fontSize: 16, fontWeight: '600' },
-  progress: { position: 'absolute', top: 0, left: 0, height: 3, backgroundColor: c.accent },
 });
