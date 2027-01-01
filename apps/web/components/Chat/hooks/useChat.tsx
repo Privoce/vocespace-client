@@ -21,7 +21,6 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
   const viewport = useVisualViewport(device === 'phone');
   const { t } = useI18n();
   const ulRef = React.useRef<HTMLUListElement>(null);
-  const bottomRef = React.useRef<HTMLLIElement>(null);
   const chatMsg = useRoomStore((s) => s.chatMsg);
   const [value, setValue] = React.useState('');
   const [isComposing, setIsComposing] = React.useState(false);
@@ -72,15 +71,7 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
       unhandled: 0,
       msgs: prev.msgs,
     }));
-
-    if (bottomRef.current) {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          scrollToBottom();
-        });
-      });
-    }
-  }, [bottomRef]);
+  }, []);
   const sendMsg = async () => {
     const msg = value.trim();
     if (msg === '') {
@@ -188,14 +179,6 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
       throw error;
     }
   };
-  const scrollToBottom = () => {
-    // 使用 scrollIntoView，更可靠
-    bottomRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'end',
-      inline: 'nearest',
-    });
-  };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // 回车发送消息，Shift+Enter 换行
     if (e.key === 'Enter' && !e.shiftKey && !isComposing && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -230,9 +213,6 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
       });
     }
   };
-  React.useLayoutEffect(() => {
-    scrollToBottom();
-  }, [chatMsg.msgs, device, viewport?.height]);
   const openLocalFileSystem = async (fresh?: boolean) => {
     const response = await api.handleFileSystem(space.name, 'ls');
     if (response.ok) {
@@ -254,7 +234,6 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
     ref,
     t,
     ulRef,
-    bottomRef,
     chatMsg,
     value,
     setValue,
@@ -276,7 +255,6 @@ export function useChat({ space, sendFileConfirm, messageApi, spaceInfo, onClose
     handleBeforeUpload,
     handleSmallFileUpload: handleLargeFileUpload,
     handleLargeFileUpload,
-    scrollToBottom,
     handleKeyDown,
     localParticipant,
     isLocal,

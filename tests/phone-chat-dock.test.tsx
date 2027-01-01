@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MeetingDock, MeetingChat, MeetingToolsPanel, type MeetingButtonProps, type MeetingInputProps } from '@vocespace/ui';
 
 const Button = ({ children, onPress, label, disabled }: MeetingButtonProps) =>
@@ -55,4 +55,28 @@ it('accepts presses on the tool label and disables the entire pending tool', () 
   view.rerender(<MeetingToolsPanel items={[{ ...item, disabled: true }]} />);
   fireEvent.click(screen.getByText('Whiteboard'));
   expect(presses).toBe(1);
+});
+
+vi.mock('@/components/Chat/fs', () => ({ FS: () => null }));
+vi.mock('@/components/Icon/index', () => ({ SvgResource: () => null }));
+vi.mock('@/components/Chat/shared', () => ({
+  ChatMsgItemCmp: () => <li>Message</li>,
+  ChatMsgTimeSplit: () => null,
+}));
+it('opens the web history at its end without waiting for an animation', async () => {
+  const { ChatContent } = await import('../apps/web/components/Chat/pc');
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1200);
+  try {
+    const model = {
+      t: (key: string) => key, isLocal: () => false, value: '', device: 'pc',
+      chatMsg: { msgs: [{ id: '1', sender: { id: 'sender' } }] },
+    };
+    const { container } = render(<ChatContent model={model as any} />);
+    const history = Array.from(container.querySelectorAll('div')).find((node) => node.scrollTop === 1200);
+    expect(history?.querySelector('li')?.textContent).toBe('Message');
+  } finally {
+    height.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

@@ -2,6 +2,14 @@
 
 每阶段完成实现与验证后更新勾选项；未验证项不得视为完成。
 
+## iOS / Android 1.0.1 正式发布候选包（2026-12-29，build 17）
+
+- [x] 基于 `3543bf7634bbeb7a4bda6e15dcf14e2d4fd88a28`，将 iOS buildNumber 与 Android versionCode 从 16 更新为 17；构建前工作区干净。打包 API 为 `https://vocespace.com`。
+- [x] Mobile/UI 类型检查、依赖边界检查及 63 个测试文件 / 284 项测试通过。Node 24.12.0 / pnpm 10.27.0、Xcode 27.2 / iOS SDK 27.2、JDK 17.0.21 / Android SDK 与 Build Tools 36 / NDK 27.1.12297006。
+- [x] iOS App Store Connect IPA：[VoceSpace.ipa](build/mobile-20261229-203000/ios/export/VoceSpace.ipa)；归档、导出配置、日志及校验资料见 [iOS 产物目录](build/mobile-20261229-203000/ios/)。主 App `com.privoce.vocespace` 与广播扩展均为 1.0.1 (17)，Apple Distribution 签名、Store profiles、App Group、Scene / ReplayKit、内置 API 检查通过。SHA-256：`acc58e273321c06faa663a7e239eb743f1541afc4fca3c1d5e7faecdb52176df`。
+- [x] Android Google Play AAB：[VoceSpace-play-release.aab](build/mobile-20261229-203000/android/VoceSpace-play-release.aab)；Gradle 日志、清单、证书与校验资料见 [Android 产物目录](build/mobile-20261229-203000/android/)。`com.vocespace` 1.0.1 / versionCode 17 / target SDK 36；原 Play upload key 指纹匹配，bundletool 校验与固定上传证书后的 JAR strict 验签通过。Jarsigner 提示 AGP AAB 条目顺序导致 JarInputStream 未流式识别签名；AAB 内容签名校验成功。派生 universal APK 仅作本地校验（debug 签名，不交付），apksigner、16 KB ZIP 对齐、40 个原生库 ELF 静态对齐、JS / API 均通过。AAB SHA-256：`ef7215fc97f46e86f032eb30274f3ae15474841486fabe11edccaed0c069e308`。
+- [ ] 未上传 App Store Connect / Google Play、未发布或分发，未安装或完成真机会议/媒体验收。构建完成不代表已正式上线。
+
 ## iOS / Android 1.0.1 正式发布候选包（2026-12-29）
 
 - [x] 基于 `b27ecb07d5672a3e6b8d1e31565c7fca4c5d832d`，将 iOS buildNumber 与 Android versionCode 从 15 更新为 16；构建前工作区干净。公开 API 为 `https://vocespace.com`。
@@ -1196,3 +1204,9 @@
 - [x] 点击本人参会 Tile 的状态直达通用设置，其他成员状态保持只读。首页删除自动加入、倒计时和个人设置开关，使用居中的普通加入按钮。旧设置不再触发入会。
 - [x] 284 个测试通过，Mobile 和 UI 类型检查、依赖边界检查通过。
 - [ ] 真机核对状态点击区域、通用设置返回路径，以及长时间预览后手动加入。
+
+## Web 聊天、白板和共享标记
+
+- [x] 聊天面板挂载即定位到最新消息。白板收起工具栏保留笔迹并放行指针。共享画面移入显示标记、移出清除，不依赖发言状态。
+- [x] 287 个测试通过，含聊天初始位置、收起后笔迹与指针移出回归。类型和边界检查通过。
+- [ ] 双浏览器实会核对静音、发言、同时显示 AVO 与共享画面时的远端标记，以及手机浏览器聊天抽屉。

@@ -299,6 +299,11 @@ function usePointerMappingRectState({
     // 立即测量一次
     measure();
 
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const handleVideoReady = () => {
+      retryCountRef.current = 0;
+      measure();
+    };
     // 延迟设置 observer 和事件监听，等待元素渲染
     const setupListeners = () => {
       const resizeTarget =
@@ -306,7 +311,7 @@ function usePointerMappingRectState({
 
       if (!resizeTarget) {
         // 元素还没渲染，延迟重试
-        setTimeout(setupListeners, 100);
+        retry = setTimeout(setupListeners, 100);
         return;
       }
 
@@ -317,11 +322,6 @@ function usePointerMappingRectState({
       observer.observe(resizeTarget);
 
       videoElement = videoRef?.current ?? null;
-      const handleVideoReady = () => {
-        retryCountRef.current = 0;
-        measure();
-      };
-
       videoElement?.addEventListener('loadedmetadata', handleVideoReady);
       videoElement?.addEventListener('loadeddata', handleVideoReady);
       videoElement?.addEventListener('resize', handleVideoReady);
@@ -334,11 +334,12 @@ function usePointerMappingRectState({
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
       }
+      clearTimeout(retry);
       observer?.disconnect();
-      videoElement?.removeEventListener('loadedmetadata', () => {});
-      videoElement?.removeEventListener('loadeddata', () => {});
-      videoElement?.removeEventListener('resize', () => {});
-      window.removeEventListener('resize', () => {});
+      videoElement?.removeEventListener('loadedmetadata', handleVideoReady);
+      videoElement?.removeEventListener('loadeddata', handleVideoReady);
+      videoElement?.removeEventListener('resize', handleVideoReady);
+      window.removeEventListener('resize', handleVideoReady);
     };
   }, [containerRef, mappingTarget, videoRef]);
 
@@ -791,12 +792,12 @@ export function TileWhiteboardOverlay({
   return (
     <>
       {collapsed ? collapsedToolbar : toolbar}
-      {!collapsed && actualVideoRect && (
+      {actualVideoRect && (
         <div
           ref={overlayRef}
           className={styles.whiteboard_overlay}
-          onPointerDown={handlePointerDown}
-          style={{ cursor: getWhiteboardCursor(tool, localColor) }}
+          onPointerDown={collapsed ? undefined : handlePointerDown}
+          style={collapsed ? { pointerEvents: 'none' } : { cursor: getWhiteboardCursor(tool, localColor) }}
         >
           <svg
             className={styles.whiteboard_canvas}

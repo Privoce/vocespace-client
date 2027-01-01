@@ -25,7 +25,6 @@ export function ChatContent({ model }: { model: ChatPanelModel }) {
     ref,
     t,
     ulRef,
-    bottomRef,
     chatMsg,
     value,
     setValue,
@@ -47,6 +46,12 @@ export function ChatContent({ model }: { model: ChatPanelModel }) {
     downloadFile,
     openLocalFileSystem,
   } = model;
+  const historyRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const history = historyRef.current;
+    if (history) history.scrollTop = history.scrollHeight;
+  }, [chatMsg.msgs, model.device, model.viewport?.height]);
+
   const msgList = (() => {
     let msgItemNodes: React.ReactNode[] = [];
 
@@ -112,6 +117,7 @@ export function ChatContent({ model }: { model: ChatPanelModel }) {
         </div>
       )}
       <div
+        ref={historyRef}
         className={styles.msg}
         style={{ flex: 1, minHeight: 0, position: 'relative' }}
         onDragEnter={handleDragEnter}
@@ -136,7 +142,6 @@ export function ChatContent({ model }: { model: ChatPanelModel }) {
         >
           <ul ref={ulRef} className={styles.msg_list}>
             {msgList}
-            <li ref={bottomRef} style={{ height: '1px', visibility: 'hidden', listStyle: 'none' }} />
           </ul>
         </Dragger>
       </div>

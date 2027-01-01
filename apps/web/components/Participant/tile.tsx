@@ -1,3 +1,4 @@
+import { bindPointerHover } from './pointer-hover';
 import { useMemberModeration } from './hooks/useMemberModeration';
 import {
   MouseMove,
@@ -112,7 +113,6 @@ export const ParticipantItem: (
     const isLocal = React.useMemo(() => {
       return localParticipant.identity === trackReference.participant.identity;
     }, [localParticipant, trackReference]);
-    const [lastMousePos, setLastMousePos] = React.useState({ x: 0, y: 0 });
     const [remotePopKey, setRemotePopKey] = React.useState(0);
     const [virtualReady, setVirtualReady] = React.useState(false);
     const virtualMask = useRoomStore((s) => s.virtualMask);
@@ -624,232 +624,176 @@ export const ParticipantItem: (
       } as WsWave;
     }, [space, localParticipant, trackReference, settings.participants]);
 
-    // 处理当前用户如果是演讲者并且当前track source是screen share，那么就需要获取其他用户的鼠标位置
+    const lastPointer = React.useRef<{ x: number; y: number } | undefined>(undefined);
+    const screenReady = !loading && isTrackReference(trackReference);
     useEffect(() => {
-      const cleanupCallbacks: Array<() => void> = [];
-      const canSendPointer =
-        pointerMappingTarget === 'avo' ||
-        (pointerMappingTarget === 'screen-share' && !isLocal && !localParticipant.isSpeaking);
+      if (pointerMappingTarget === 'screen-share' && !screenReady) return;
+      if (!pointerMappingTarget) return;
+      const pointerSourceElement =
+        pointerMappingTarget === 'avo' ? avoContainerRef.current : videoRef.current;
 
-      if (pointerMappingTarget && canSendPointer) {
-        const pointerSourceElement =
-          pointerMappingTarget === 'avo' ? avoContainerRef.current : videoRef.current;
-
-        if (!pointerSourceElement) {
-          return;
-        }
-
-        const emitMouseRemove = () => {
-          setRemoteCursors((prev) => {
-            const newCursors = { ...prev };
-            delete newCursors[localParticipant.identity];
-            return newCursors;
-          });
-          socket.emit('mouse_remove', {
-            space: space.name,
-            senderName: localParticipant.name || localParticipant.identity,
-            senderId: localParticipant.identity,
-            receiverId: trackReference.participant.identity,
-            socketId: settings.participants[trackReference.participant.identity]?.socketId,
-          } as WsWave);
-        };
-
-        // 此时说明当前参与者正在观看屏幕共享，当这个观看者希望引导演讲者时（鼠标在窗口中移动，点击），需要将鼠标位置发送给演讲者
-        const handleMouseMove = (e: MouseEvent) => {
-          const containerRect = pointerSourceElement.getBoundingClientRect();
-          const actualVideoRect = getPointerMappingRect({
-            mappingTarget: pointerMappingTarget,
-            videoElement: videoRef.current,
-            containerElement: avoContainerRef.current,
-          });
-          if (!actualVideoRect) return;
-
-          // 检查鼠标是否在视频显示区域内
-          if (
-            e.clientX >= containerRect.left + actualVideoRect.left &&
-            e.clientX <= containerRect.left + actualVideoRect.left + actualVideoRect.width &&
-            e.clientY >= containerRect.top + actualVideoRect.top &&
-            e.clientY <= containerRect.top + actualVideoRect.top + actualVideoRect.height
-          ) {
-            // 计算归一化坐标 (0-1范围内)
-            const x =
-              (e.clientX - (containerRect.left + actualVideoRect.left)) / actualVideoRect.width;
-            const y =
-              (e.clientY - (containerRect.top + actualVideoRect.top)) / actualVideoRect.height;
-
-            // 降低变化阈值，提高灵敏度
-            if (Math.abs(x - lastMousePos.x) < 0.005 && Math.abs(y - lastMousePos.y) < 0.005) {
-              return;
-            } else {
-              setLastMousePos({ x, y });
-            }
-            let data = {
-              space: space.name,
-              x,
-              y,
-              color: localCursorColor,
-              senderName: localParticipant.name || localParticipant.identity,
-              senderId: localParticipant.identity,
-              receiverId: trackReference.participant.identity,
-              socketId: settings.participants[trackReference.participant.identity]?.socketId,
-              realVideoRect: actualVideoRect,
-            } as WsMouseMove;
-
-            setRemoteCursors((prev) => ({
-              ...prev,
-              [data.senderId]: {
-                space: data.space,
-                x: data.x,
-                y: data.y,
-                name: data.senderName,
-                color: data.color,
-                timestamp: Date.now(),
-                realVideoRect: data.realVideoRect,
-              },
-            }));
-            socket.emit('mouse_move', data);
-          } else {
-            emitMouseRemove();
-          }
-        };
-        const handleMouseDown = (e: MouseEvent) => {
-          const containerRect = pointerSourceElement.getBoundingClientRect();
-          const actualVideoRect = getPointerMappingRect({
-            mappingTarget: pointerMappingTarget,
-            videoElement: videoRef.current,
-            containerElement: avoContainerRef.current,
-          });
-          if (!actualVideoRect) return;
-
-          const inside =
-            e.clientX >= containerRect.left + actualVideoRect.left &&
-            e.clientX <= containerRect.left + actualVideoRect.left + actualVideoRect.width &&
-            e.clientY >= containerRect.top + actualVideoRect.top &&
-            e.clientY <= containerRect.top + actualVideoRect.top + actualVideoRect.height;
-
-          if (!inside) {
-            return;
-          }
-
-          socket.emit('mouse_click', {
-            space: space.name,
-            senderName: localParticipant.name || localParticipant.identity,
-            senderId: localParticipant.identity,
-            receiverId: trackReference.participant.identity,
-            socketId: settings.participants[trackReference.participant.identity]?.socketId,
-          } as WsMouseClick);
-        };
-        const handleMouseLeave = () => {
-          emitMouseRemove();
-        };
-        const handlePointerSourceMouseMove: EventListener = (event) => {
-          handleMouseMove(event as MouseEvent);
-        };
-        const handlePointerSourceMouseDown: EventListener = (event) => {
-          handleMouseDown(event as MouseEvent);
-        };
-        // 300ms触发一次, 节流
-        const throttledMouseMove = throttle(handleMouseMove, 300);
-        const throttledPointerSourceMouseMove: EventListener = (event) => {
-          throttledMouseMove(event as MouseEvent);
-        };
-        pointerSourceElement.addEventListener('mousemove', throttledPointerSourceMouseMove);
-        if (pointerMappingTarget !== 'avo') pointerSourceElement.addEventListener('mousedown', handlePointerSourceMouseDown);
-        pointerSourceElement.addEventListener('mouseleave', handleMouseLeave);
-
-        cleanupCallbacks.push(() => {
-          pointerSourceElement.removeEventListener('mousemove', throttledPointerSourceMouseMove);
-          pointerSourceElement.removeEventListener('mousedown', handlePointerSourceMouseDown);
-          pointerSourceElement.removeEventListener('mouseleave', handleMouseLeave);
-        });
-      }
-
-      // 如果当前用户是演讲者并且当前track source是screen share，那么就需要获取其他用户的鼠标位置
-      if (pointerMappingTarget) {
-        const handleMouseMoveResponse = (data: WsMouseMove) => {
-          // 获取之后需要将别人的鼠标位置在演讲者的屏幕上进行显示
-          const {
-            senderId,
-            senderName,
-            receiverId,
-            x,
-            y,
-            color,
-            realVideoRect,
-            space: spaceName,
-          } = data;
-          // 更新状态
-          if (
-            space.name == spaceName &&
-            receiverId === trackReference.participant.identity &&
-            (!selfRoom || selfRoom.participants.includes(senderId))
-          ) {
-            setRemoteCursors((prev) => ({
-              ...prev,
-              [senderId]: {
-                space: spaceName,
-                x,
-                y,
-                name: senderName,
-                color,
-                timestamp: Date.now(),
-                realVideoRect,
-              },
-            }));
-          }
-        };
-        const handleMouseClickResponse = ({
-          senderId,
-          receiverId,
-          space: spaceName,
-        }: WsMouseClick) => {
-          if (
-            space.name == spaceName &&
-            receiverId === trackReference.participant.identity &&
-            senderId !== localParticipant.identity &&
-            (!selfRoom || selfRoom.participants.includes(senderId))
-          ) {
-            setRemotePopKey(Date.now());
-          }
-        };
-        const handleMouseRemoveResponse = ({ senderId, receiverId, space: spaceName }: WsWave) => {
-          // 删除状态
-          if (space.name == spaceName && receiverId === trackReference.participant.identity) {
-            setRemoteCursors((prev) => {
-              const newCursors = { ...prev };
-              delete newCursors[senderId];
-              return newCursors;
-            });
-          }
-        };
-
-        socket.on('mouse_move_response', handleMouseMoveResponse);
-        socket.on('mouse_click_response', handleMouseClickResponse);
-        socket.on('mouse_remove_response', handleMouseRemoveResponse);
-
-        cleanupCallbacks.push(() => {
-          socket.off('mouse_move_response', handleMouseMoveResponse);
-          socket.off('mouse_click_response', handleMouseClickResponse);
-          socket.off('mouse_remove_response', handleMouseRemoveResponse);
-        });
-      }
-
-      if (!cleanupCallbacks.length) {
+      if (!pointerSourceElement) {
         return;
       }
 
+      const emitMouseRemove = () => {
+        if (!lastPointer.current) return;
+        lastPointer.current = undefined;
+        setRemoteCursors((prev) => {
+          const newCursors = { ...prev };
+          delete newCursors[localParticipant.identity];
+          return newCursors;
+        });
+        socket.emit('mouse_remove', {
+          target: pointerMappingTarget,
+          space: space.name,
+          senderName: localParticipant.name || localParticipant.identity,
+          senderId: localParticipant.identity,
+          receiverId: trackReference.participant.identity,
+          socketId: settings.participants[trackReference.participant.identity]?.socketId,
+        } as WsWave);
+      };
+
+      // 此时说明当前参与者正在观看屏幕共享，当这个观看者希望引导演讲者时（鼠标在窗口中移动，点击），需要将鼠标位置发送给演讲者
+      const handleMouseMove = (e: MouseEvent) => {
+        const containerRect = pointerSourceElement.getBoundingClientRect();
+        const actualVideoRect = getPointerMappingRect({
+          mappingTarget: pointerMappingTarget,
+          videoElement: videoRef.current,
+          containerElement: avoContainerRef.current,
+        });
+        if (!actualVideoRect) return;
+
+        // 检查鼠标是否在视频显示区域内
+        if (
+          e.clientX >= containerRect.left + actualVideoRect.left &&
+          e.clientX <= containerRect.left + actualVideoRect.left + actualVideoRect.width &&
+          e.clientY >= containerRect.top + actualVideoRect.top &&
+          e.clientY <= containerRect.top + actualVideoRect.top + actualVideoRect.height
+        ) {
+          // 计算归一化坐标 (0-1范围内)
+          const x =
+            (e.clientX - (containerRect.left + actualVideoRect.left)) / actualVideoRect.width;
+          const y =
+            (e.clientY - (containerRect.top + actualVideoRect.top)) / actualVideoRect.height;
+
+          if (
+            lastPointer.current &&
+            Math.abs(x - lastPointer.current.x) < 0.005 &&
+            Math.abs(y - lastPointer.current.y) < 0.005
+          ) return;
+          lastPointer.current = { x, y };
+          const data = {
+            target: pointerMappingTarget,
+            space: space.name,
+            x,
+            y,
+            color: localCursorColor,
+            senderName: localParticipant.name || localParticipant.identity,
+            senderId: localParticipant.identity,
+            receiverId: trackReference.participant.identity,
+            socketId: settings.participants[trackReference.participant.identity]?.socketId,
+            realVideoRect: actualVideoRect,
+          };
+
+          setRemoteCursors((prev) => ({
+            ...prev,
+            [data.senderId]: {
+              space: data.space,
+              x: data.x,
+              y: data.y,
+              name: data.senderName,
+              color: data.color,
+              timestamp: Date.now(),
+              realVideoRect: data.realVideoRect,
+            },
+          }));
+          socket.emit('mouse_move', data);
+        } else {
+          emitMouseRemove();
+        }
+      };
+      const unbind = bindPointerHover(pointerSourceElement, handleMouseMove, emitMouseRemove);
+
+      // 同一成员的 AVO 和共享屏幕使用相同的 receiverId，旧客户端没有 target。
+      const handleMouseMoveResponse = (data: WsMouseMove & { target?: PointerMappingTarget }) => {
+        if (data.target && data.target !== pointerMappingTarget) return;
+        // 获取之后需要将别人的鼠标位置在演讲者的屏幕上进行显示
+        const {
+          senderId,
+          senderName,
+          receiverId,
+          x,
+          y,
+          color,
+          realVideoRect,
+          space: spaceName,
+        } = data;
+        // 更新状态
+        if (
+          space.name == spaceName &&
+          receiverId === trackReference.participant.identity &&
+          (!selfRoom || selfRoom.participants.includes(senderId))
+        ) {
+          setRemoteCursors((prev) => ({
+            ...prev,
+            [senderId]: {
+              space: spaceName,
+              x,
+              y,
+              name: senderName,
+              color,
+              timestamp: Date.now(),
+              realVideoRect,
+            },
+          }));
+        }
+      };
+      const handleMouseClickResponse = ({
+        senderId,
+        receiverId,
+        space: spaceName,
+      }: WsMouseClick) => {
+        if (pointerMappingTarget !== 'avo') return;
+        if (
+          space.name == spaceName &&
+          receiverId === trackReference.participant.identity &&
+          senderId !== localParticipant.identity &&
+          (!selfRoom || selfRoom.participants.includes(senderId))
+        ) {
+          setRemotePopKey(Date.now());
+        }
+      };
+      const handleMouseRemoveResponse = ({
+        senderId, receiverId, space: spaceName, target,
+      }: WsWave & { target?: PointerMappingTarget }) => {
+        if (target && target !== pointerMappingTarget) return;
+        // 删除状态
+        if (space.name == spaceName && receiverId === trackReference.participant.identity) {
+          setRemoteCursors((prev) => {
+            const newCursors = { ...prev };
+            delete newCursors[senderId];
+            return newCursors;
+          });
+        }
+      };
+
+      socket.on('mouse_move_response', handleMouseMoveResponse);
+      socket.on('mouse_click_response', handleMouseClickResponse);
+      socket.on('mouse_remove_response', handleMouseRemoveResponse);
+
       return () => {
-        cleanupCallbacks.forEach((cleanup) => cleanup());
+        unbind();
+        socket.off('mouse_move_response', handleMouseMoveResponse);
+        socket.off('mouse_click_response', handleMouseClickResponse);
+        socket.off('mouse_remove_response', handleMouseRemoveResponse);
       };
     }, [
       pointerMappingTarget,
-      isLocal,
+      screenReady,
       trackReference.participant.identity,
       localParticipant.identity,
-      localParticipant.isSpeaking,
       localParticipant.name,
-      lastMousePos.x,
-      lastMousePos.y,
       localCursorColor,
       selfRoom,
       settings.participants,
@@ -1141,31 +1085,4 @@ export function isTrackReferencePinned(
   } else {
     return false;
   }
-}
-
-// 节流函数 - 限制函数调用频率
-function throttle<T extends (...args: any[]) => any>(func: T, limit: number) {
-  let lastFunc: ReturnType<typeof setTimeout>;
-  let lastRan: number = 0;
-
-  return function (this: any, ...args: Parameters<T>) {
-    const context = this;
-    const now = Date.now();
-
-    if (now - lastRan >= limit) {
-      func.apply(context, args);
-      lastRan = now;
-    } else {
-      clearTimeout(lastFunc);
-      lastFunc = setTimeout(
-        () => {
-          if (Date.now() - lastRan >= limit) {
-            func.apply(context, args);
-            lastRan = Date.now();
-          }
-        },
-        limit - (now - lastRan),
-      );
-    }
-  };
 }
