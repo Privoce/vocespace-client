@@ -100,6 +100,7 @@ export interface MeetingControlsProps extends MeetingPrimitives {
 }
 export interface MeetingMembersProps extends MeetingPrimitives {
   members: readonly MeetingTile[];
+  onMemberPress?: (member: MeetingTile) => void;
   Input?: ComponentType<MeetingInputProps>;
   searchLabel?: string;
   hostLabel?: string;
@@ -117,6 +118,7 @@ export interface MeetingMenuProps extends MeetingPrimitives {
   actions: MeetingAction[];
 }
 export interface MeetingChatMessage {
+  onSenderPress?: () => void;
   id: string;
   name: string;
   text: string;

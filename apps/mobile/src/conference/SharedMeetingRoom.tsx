@@ -14,7 +14,15 @@ import { useEffect, useState } from 'react';
 import Drawer from '@ant-design/react-native/lib/drawer';
 import { ChannelDrawer } from './ChannelDrawer';
 import { RoomNavigation } from './RoomNavigation';
-import { Modal, Text, View, Pressable, Keyboard, BackHandler } from 'react-native';
+import {
+  Modal,
+  Text,
+  View,
+  Pressable,
+  Keyboard,
+  BackHandler,
+  useWindowDimensions,
+} from 'react-native';
 import { VideoTrack, isTrackReference } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import {
@@ -49,6 +57,7 @@ export function SharedMeetingRoom({
   accountEmail?: string;
   onBrowse?: (direction: number) => Promise<void>;
 }) {
+  const { width, height } = useWindowDimensions();
   const model = useSharedMeetingRoom(conference, room);
   const reactions = useAvoInteractions(room, conference.chat);
   const avatarIdentity = (id: string) => model.allTracks.find((track) => model.key(track) === id)?.participant.identity;
@@ -74,14 +83,23 @@ export function SharedMeetingRoom({
   const [appsId, setAppsId] = useState<string>();
   const fullscreenTile = model.tiles.find((item) => item.id === fullscreen);
   const fullscreenTrack = model.allTracks.find((item) => model.key(item) === fullscreen);
+  const currentMember = memberTarget && model.members.find((item) => item.id === memberTarget.id);
+  const showMember = ({ id, name }: MeetingTile) => {
+    if (
+      !id ||
+      id === conference.state.joined?.identity ||
+      id === room.raw.localParticipant.identity
+    )
+      return;
+    Keyboard.dismiss();
+    setFullscreen(undefined);
+    setMemberTarget({ id, name });
+  };
   const openMember = (tile: MeetingTile) => {
     if (tile.local) return;
     const id = model.allTracks.find((track) => model.key(track) === tile.id)?.participant.identity;
     const member = model.members.find((entry) => entry.id === id);
-    if (member) {
-      setFullscreen(undefined);
-      setMemberTarget(member);
-    }
+    if (member) showMember(member);
   };
   useEffect(() => {
     if (fullscreen && !fullscreenTile) setFullscreen(undefined);
@@ -116,22 +134,30 @@ export function SharedMeetingRoom({
       {({ move, busy }) => (
         <Drawer
           open={model.panel === 'channel'}
+          drawerWidth={width > height ? Math.min(375, width) : width}
           drawerLockMode="locked-closed"
           onOpenChange={(open) => {
             if (!open && model.panel === 'channel') model.open('stage');
           }}
           drawerBackgroundColor="#1e1e1e"
           sidebar={
-            <View style={{ flex: 1 }}>
+            <View
+              style={{ flex: 1, overflow: 'hidden' }}
+              pointerEvents={model.panel === 'channel' ? 'auto' : 'none'}
+              accessibilityElementsHidden={model.panel !== 'channel'}
+              importantForAccessibility={model.panel === 'channel' ? 'auto' : 'no-hide-descendants'}
+            >
               <View
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  gap: 8,
                   padding: 12,
                 }}
               >
-                <Text style={ui.subtitle}>{conference.state.spaceName}</Text>
+                <Text style={[ui.subtitle, { flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">
+                  {conference.state.spaceName}
+                </Text>
                 <Button
                   appearance="icon"
                   label={model.settings.t('common.close')}
@@ -172,9 +198,11 @@ export function SharedMeetingRoom({
           {memberTarget && (
             <MemberModeration
               key={memberTarget.id}
-              member={memberTarget}
+              member={
+                currentMember ?? { ...memberTarget, status: model.t('dashboard.status.offline') }
+              }
               room={room}
-              canBlock={!!(self?.owner || self?.manager) && !memberTarget.owner}
+              canBlock={!!(self?.owner || self?.manager) && !!currentMember && !currentMember.owner}
               accountEmail={accountEmail}
               onClose={() => setMemberTarget(undefined)}
             />
@@ -379,6 +407,7 @@ export function SharedMeetingRoom({
                     speakingLabel={model.t('phone_meeting.speaking')}
                     onlineLabel={model.t('phone_meeting.online')}
                     members={model.members}
+                    onMemberPress={showMember}
                   />
                 ) : (
                   <MeetingMenu
@@ -446,6 +475,7 @@ export function SharedMeetingRoom({
                       setToolsOpen(!toolsOpen);
                     }}
                     model={conference.chat}
+                    onSenderPress={showMember}
                     identity={conference.state.joined!.identity}
                   />
                 }

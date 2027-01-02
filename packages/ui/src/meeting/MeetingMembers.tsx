@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, View, Text, ScrollView, StyleSheet } from 'react-native';
 import { InitialAvatar } from './InitialAvatar';
 import type { MeetingMembersProps } from './types';
 export function MeetingMembers({
@@ -15,6 +15,7 @@ export function MeetingMembers({
   speakingLabel,
   onlineLabel,
   onInvite,
+  onMemberPress,
   compact,
   renderActions,
 }: MeetingMembersProps) {
@@ -34,30 +35,39 @@ export function MeetingMembers({
       )}
       {members
         .filter((m) => m.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
-        .map((member) => (
-          <View key={member.id} style={s.member}>
-            <InitialAvatar name={member.name} size={compact ? 32 : 44} />
-            <View style={s.identity}>
-              <Text numberOfLines={1} style={s.name}>
-                {member.name}
-              </Text>
-              <Text style={[s.status, member.speaking && { color: '#22CCEE' }]}>
-                {[
-                  member.local && selfLabel,
-                  member.owner ? hostLabel : member.manager ? managerLabel : undefined,
-                  member.speaking ? speakingLabel : member.status || onlineLabel,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            </View>
-            <View>
-              <Icon name="microphone" size={20} color={member.speaking ? '#22CCEE' : '#7894A5'} />
-              {!member.microphone && <View style={s.slash} />}
-            </View>
-            {renderActions?.(member)}
-          </View>
-        ))}
+        .map((member) => {
+          const press = !member.local && onMemberPress ? () => onMemberPress(member) : undefined;
+          const Row = press ? Pressable : View;
+          return (
+            <Row
+              key={member.id}
+              style={s.member}
+              onPress={press}
+              accessibilityRole={press ? 'button' : undefined}
+            >
+              <InitialAvatar name={member.name} size={compact ? 32 : 44} />
+              <View style={s.identity}>
+                <Text numberOfLines={1} style={s.name}>
+                  {member.name}
+                </Text>
+                <Text style={[s.status, member.speaking && { color: '#22CCEE' }]}>
+                  {[
+                    member.local && selfLabel,
+                    member.owner ? hostLabel : member.manager ? managerLabel : undefined,
+                    member.speaking ? speakingLabel : member.status || onlineLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+              <View>
+                <Icon name="microphone" size={20} color={member.speaking ? '#22CCEE' : '#7894A5'} />
+                {!member.microphone && <View style={s.slash} />}
+              </View>
+              {renderActions?.(member)}
+            </Row>
+          );
+        })}
       {!compact && onInvite && (
         <View style={s.invite}>
           <Button appearance="plain" onPress={onInvite} label={inviteLabel}>

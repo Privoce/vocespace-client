@@ -10,6 +10,7 @@ import type { useConferenceChat } from './hooks/useConferenceChat';
 export function SharedConferenceChat({
   model,
   identity,
+  onSenderPress,
   compact,
   roomName,
   onToggleTools,
@@ -17,6 +18,7 @@ export function SharedConferenceChat({
 }: {
   model: ReturnType<typeof useConferenceChat>;
   identity: string;
+  onSenderPress: (sender: { id: string; name: string }) => void;
   compact?: boolean;
   roomName?: string;
   onToggleTools: () => void;
@@ -36,6 +38,7 @@ export function SharedConferenceChat({
         messages={state.messages.map((item) => ({
           id: `${item.sender.id}:${item.id}`,
           name: item.sender.name,
+          onSenderPress: () => onSenderPress(item.sender),
           time: new Date(item.timestamp).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',

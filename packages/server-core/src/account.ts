@@ -19,6 +19,7 @@ export class AccountError extends Error {
   }
 }
 export interface AccountProvider {
+  requireRegistrationCodes(): Promise<void>;
   login(email: string, password: string): Promise<AccountSession>;
   register(
     email: string,
@@ -69,14 +70,17 @@ export function createAccountService(provider: AccountProvider) {
     async registrationCode(value: unknown) {
       const input = accountCredentials(value);
       if (input.password.length < 8) throw new AccountError(400, 'PASSWORD_TOO_SHORT');
+      // With autoconfirm, signup creates a usable account before we can reject the session.
+      await provider.requireRegistrationCodes();
       const result = await provider.register(input.email, input.password, '', '');
       if (result.session) {
         await provider.logout(result.session.accessToken);
         throw new AccountError(409, 'EMAIL_CONFIRMATION_REQUIRED');
       }
     },
-    resendRegistration(value: unknown) {
+    async resendRegistration(value: unknown) {
       const { email } = accountCredentials({ ...accountObject(value), password: 'unused' });
+      await provider.requireRegistrationCodes();
       return provider.resend(email);
     },
     verifyRegistration(value: unknown) {

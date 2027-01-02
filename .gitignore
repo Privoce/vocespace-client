@@ -101,6 +101,7 @@ apps/web/public/license/
 
 !/tests/phone-chat-dock.test.tsx
 !/tests/web-pointer.test.tsx
+!/tests/registration-code.test.ts
 !/tests/tile-player-stability.test.tsx
 !/tests/tile-player-file.test.ts
 !/apps/deploy/test/*.test.mjs

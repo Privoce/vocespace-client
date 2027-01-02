@@ -1,3 +1,4 @@
+import { ApiError } from '@vocespace/client-sdk';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSystemInteractionGuard } from '../src/ui/system-interaction';
 import { createConferenceBackgroundPolicy } from '../src/conference/background-policy';
@@ -100,4 +101,53 @@ it('disabling camera before backgrounding does not turn it back on when returnin
   await media.setBackground(false);
   expect(enabled).toBe(false);
   expect(capture.mock.calls.some(([, value]) => value)).toBe(false);
+});
+
+it('waits for guest RTC recovery and retries status without requesting device access', async () => {
+  let connected = true;
+  const status = vi.fn()
+    .mockRejectedValueOnce(new ApiError(409, 'RTC_NOT_CONNECTED', 'not connected'))
+    .mockResolvedValue({ sources: ['microphone'], invitations: [] });
+  const capture = vi.fn();
+  const authorize = vi.fn();
+  const media = createMediaController({
+    connected: () => connected, status, capture, authorize,
+    enabled: (device) => device === 'microphone',
+  });
+  await media.setBackground(true);
+  await vi.advanceTimersByTimeAsync(180_000);
+  connected = false;
+  await media.refresh();
+  await media.setBackground(false);
+  await media.refresh();
+  expect(status).not.toHaveBeenCalled();
+  connected = true;
+  await media.setBackground(false, true);
+  expect(status).toHaveBeenCalledOnce();
+  expect(media.getSnapshot().error).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(status).toHaveBeenCalledTimes(2);
+  expect(media.getSnapshot()).toMatchObject({ sources: ['microphone'], microphone: true });
+  expect(capture).not.toHaveBeenCalled();
+  expect(authorize).not.toHaveBeenCalled();
+});
+
+it('ignores stale guest status failures and cancels pending retries on exit', async () => {
+  let reject!: (error: Error) => void;
+  const status = vi.fn()
+    .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+    .mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'unavailable'));
+  const media = createMediaController({
+    status, capture: vi.fn(), authorize: vi.fn(), enabled: () => false,
+  });
+  const pending = media.refresh();
+  await media.setBackground(true);
+  reject(new ApiError(403, 'FORBIDDEN', 'stale'));
+  await pending;
+  await media.setBackground(false);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(media.getSnapshot().error).toBeUndefined();
+  await media.stop();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(status).toHaveBeenCalledTimes(2);
 });

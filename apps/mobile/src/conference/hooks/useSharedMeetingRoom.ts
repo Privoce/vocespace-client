@@ -72,7 +72,9 @@ export function useSharedMeetingRoom(
           video: rtc?.isCameraEnabled,
         };
       })
-    : tiles.filter((tile) => !tile.screen);
+    : tiles
+        .map((tile, index) => ({ ...tile, id: model.allTracks[index].participant.identity }))
+        .filter((tile) => !tile.screen);
   const open = (
     panel: 'stage' | 'chat' | 'participants' | 'more' | 'settings' | 'channel' | 'apps' | 'share',
   ) => {

@@ -1,6 +1,6 @@
 import { InitialAvatar } from './InitialAvatar';
 import { useRef } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, View, Text, ScrollView, StyleSheet } from 'react-native';
 import type { MeetingChatProps } from './types';
 export function MeetingChat({
   messages,
@@ -50,30 +50,48 @@ export function MeetingChat({
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
       >
         {!messages.length && <Text style={styles.empty}>{emptyLabel}</Text>}
-        {(compact ? messages.slice(-3) : messages).map((message) => (
-          <View key={message.id} style={[styles.message, message.local && styles.local]}>
-            {!compact && <InitialAvatar name={message.name} size={34} />}
-            <View style={{ flexShrink: 1, gap: 6 }}>
-              <Text style={styles.sender}>
-                {message.name}
-                {!compact && message.time ? `   ${message.time}` : ''}
-              </Text>
-              <View
-                style={[
-                  styles.bubble,
-                  message.local && styles.localBubble,
-                  compact && styles.compactBubble,
-                ]}
-              >
-                {message.attachment || (
-                  <Text selectable style={styles.text}>
-                    {message.text}
+        {(compact ? messages.slice(-3) : messages).map((message) => {
+          const press = message.local ? undefined : message.onSenderPress;
+          const Sender = press ? Pressable : View;
+          const action = press
+            ? {
+                onPress: press,
+                accessibilityRole: 'button' as const,
+                accessibilityLabel: message.name,
+                hitSlop: 4,
+              }
+            : {};
+          return (
+            <View key={message.id} style={[styles.message, message.local && styles.local]}>
+              {!compact && (
+                <Sender {...action}>
+                  <InitialAvatar name={message.name} size={34} />
+                </Sender>
+              )}
+              <View style={{ flexShrink: 1, gap: 6 }}>
+                <Sender {...action}>
+                  <Text style={styles.sender}>
+                    {message.name}
+                    {!compact && message.time ? `   ${message.time}` : ''}
                   </Text>
-                )}
+                </Sender>
+                <View
+                  style={[
+                    styles.bubble,
+                    message.local && styles.localBubble,
+                    compact && styles.compactBubble,
+                  ]}
+                >
+                  {message.attachment || (
+                    <Text selectable style={styles.text}>
+                      {message.text}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
       {error && (
         <Text accessibilityRole="alert" style={styles.error}>

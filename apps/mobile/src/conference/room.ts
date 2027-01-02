@@ -201,7 +201,7 @@ export class NativeRoom implements ConferenceRoom {
   };
   private readonly reconnected = () => {
     this.onPublication();
-    void this.media.setBackground(this.background);
+    void this.media.setBackground(this.background, this.subscribed);
   };
   private readonly onPublication = () => {
     if (!this.subscribed || this.raw.state !== ConnectionState.Connected) return;
@@ -261,6 +261,7 @@ export class NativeRoom implements ConferenceRoom {
   ) {
     this.media = createMediaController({
       analytics,
+      connected: () => this.raw.state === ConnectionState.Connected,
       status: (signal) => api.sdk.native.mediaStatus(this.details!.joinId, signal),
       authorize: async (device, id, signal) =>
         api.sdk.native.enableMedia(this.details!.joinId, device, id, signal,

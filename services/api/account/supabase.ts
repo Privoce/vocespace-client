@@ -177,6 +177,19 @@ export function createSupabaseAccountProvider(
     },
     verify: async (email, token, type) =>
       session(await call('/auth/v1/verify', 'POST', { email, token, type })),
+    async requireRegistrationCodes() {
+      const settings = await call<{
+        disable_signup?: boolean;
+        mailer_autoconfirm?: boolean;
+        external?: { email?: boolean };
+      } | null>('/auth/v1/settings');
+      if (settings?.disable_signup || settings?.external?.email === false)
+        throw new AccountError(403, 'REGISTRATION_DISABLED');
+      if (settings?.mailer_autoconfirm === true)
+        throw new AccountError(409, 'EMAIL_CONFIRMATION_REQUIRED');
+      if (settings?.mailer_autoconfirm !== false)
+        throw new AccountError(503, 'AUTH_UNAVAILABLE');
+    },
     async resend(email) {
       await call('/auth/v1/resend', 'POST', { email, type: 'signup' });
     },

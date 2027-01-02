@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MeetingDock, MeetingChat, MeetingToolsPanel, type MeetingButtonProps, type MeetingInputProps } from '@vocespace/ui';
+import { MeetingDock, MeetingMembers, MeetingChat, MeetingToolsPanel, type MeetingButtonProps, type MeetingInputProps } from '@vocespace/ui';
 
 const Button = ({ children, onPress, label, disabled }: MeetingButtonProps) =>
   <button aria-label={label} onClick={onPress} disabled={disabled}>{children}</button>;
@@ -79,4 +79,36 @@ it('opens the web history at its end without waiting for an animation', async ()
     height.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+it('opens actions for the selected member even with duplicate names and skips self', () => {
+  const open = vi.fn();
+  const members = [
+    { id: 'self', name: 'Me', local: true },
+    { id: 'one', name: 'Guest' },
+    { id: 'two', name: 'Guest' },
+  ];
+  render(<MeetingMembers members={members} Button={Button} Icon={Icon} onMemberPress={open} />);
+  fireEvent.click(screen.getByText('Me'));
+  fireEvent.click(screen.getAllByText('Guest')[1]);
+  fireEvent.click(screen.getAllByText('G')[0]);
+  expect(open.mock.calls).toEqual([[members[2]], [members[1]]]);
+});
+
+it.each([true, false])('opens actions only through a remote chat sender (compact=%s)', (compact) => {
+  const open = vi.fn();
+  render(
+    <MeetingChat Button={Button} Icon={Icon} Input={Input} compact={compact}
+      maxLength={4000} draft="" onDraft={() => {}} onSend={() => {}} placeholder="Message"
+      emptyLabel="No messages" sendLabel="Send" messages={[
+        { id: '1', name: 'Me', text: 'Hello', local: true, onSenderPress: open },
+        { id: '2', name: 'Guest', text: 'Hi', local: false, onSenderPress: open },
+      ]} />,
+  );
+  fireEvent.click(screen.getByText('Me'));
+  fireEvent.click(screen.getByText('Hi'));
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Guest'));
+  if (!compact) fireEvent.click(screen.getByText('G'));
+  expect(open).toHaveBeenCalledTimes(compact ? 1 : 2);
 });

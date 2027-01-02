@@ -1,8 +1,9 @@
-import type { Analytics } from '@vocespace/client-sdk';
+import { ApiError, type Analytics } from '@vocespace/client-sdk';
 import type { NativeDevice, NativeMediaStatus } from '@vocespace/contracts';
 
 interface Ports {
   analytics?: Analytics;
+  connected?(): boolean;
   status(signal: AbortSignal): Promise<NativeMediaStatus>;
   authorize(
     device: NativeDevice,
@@ -36,6 +37,12 @@ export function createMediaController(ports: Ports) {
   let generation = 0;
   let flight: Promise<void> | undefined;
   let refreshId = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const invalidateRefresh = () => {
+    clearTimeout(retry);
+    return ++refreshId;
+  };
+  const canRefresh = () => !closed && !background && (ports.connected?.() ?? true);
   const abort = new AbortController();
   const listeners = new Set<() => void>();
   const update = (next: Partial<MediaState>) => {
@@ -48,13 +55,27 @@ export function createMediaController(ports: Ports) {
       camera: ports.enabled('camera'),
       screen: ports.enabled('screen'),
     });
-  async function refresh() {
-    const id = ++refreshId;
+  async function refresh(attempt = 0) {
+    const id = invalidateRefresh();
+    if (!canRefresh()) return;
     try {
       const status = await ports.status(abort.signal);
-      if (!closed && id === refreshId) update(status);
+      if (id === refreshId && canRefresh()) update(status);
     } catch (error) {
-      if (!closed && id === refreshId) update({ error });
+      if (id !== refreshId || !canRefresh()) return;
+      // Socket reconnection may precede RTC membership. Only retry the read, never capture.
+      const transient = error instanceof ApiError
+        ? error.status === 409 || error.status >= 500 || error.status === 408
+        : error instanceof TypeError;
+      if (!transient) {
+        update({ error });
+        return;
+      }
+      if (attempt < 2) {
+        retry = setTimeout(() => {
+          if (id === refreshId) void refresh(attempt + 1);
+        }, attempt === 0 ? 750 : 2000);
+      }
     }
   }
   async function disableAll() {
@@ -87,7 +108,7 @@ export function createMediaController(ports: Ports) {
           );
           const status = await ports.authorize(device, invitation?.id || '', abort.signal);
           if (closed || version !== generation) return;
-          ++refreshId;
+          invalidateRefresh();
           update(status);
         }
         if (closed || version !== generation || (device === 'camera' && enabling && background)) return;
@@ -120,7 +141,7 @@ export function createMediaController(ports: Ports) {
       };
     },
     sync,
-    refresh,
+    refresh: () => refresh(),
     protected: () =>
       !!flight || resumeCamera || ports.enabled('microphone') || ports.enabled('camera') || ports.enabled('screen'),
     toggle: (device: NativeDevice) => setEnabled(device, !ports.enabled(device)),
@@ -128,7 +149,7 @@ export function createMediaController(ports: Ports) {
     async revoke(device: NativeDevice) {
       generation++;
       if (device === 'camera') resumeCamera = false;
-      ++refreshId;
+      invalidateRefresh();
       update({
         sources: state.sources.filter((d) => d !== device),
         invitations: state.invitations.filter((i) => i.device !== device),
@@ -142,17 +163,24 @@ export function createMediaController(ports: Ports) {
         if (!closed) update({ error });
       }
     },
-    setBackground(value: boolean) {
-      if (background === value || closed) return backgroundWork;
+    setBackground(value: boolean, reconnected = false) {
+      if (closed) return backgroundWork;
+      if (background === value) {
+        if (reconnected && !value) void refresh();
+        return backgroundWork;
+      }
       background = value;
+      if (value) invalidateRefresh();
+      else void refresh();
       if (value) resumeCamera = state.busy === 'camera' ? cameraRequest : ports.enabled('camera');
       const pendingCamera = state.busy === 'camera' ? flight : undefined;
       const version = generation;
       backgroundWork = backgroundWork.catch(() => {}).then(async () => {
         await pendingCamera;
         if (closed) return;
-        if (background) await ports.capture('camera', false);
-        else if (resumeCamera && version === generation) {
+        if (background) {
+          if (ports.enabled('camera')) await ports.capture('camera', false);
+        } else if (resumeCamera && version === generation) {
           resumeCamera = false;
           await ports.capture('camera', true);
           if (closed || background || version !== generation) await ports.capture('camera', false);
@@ -163,6 +191,7 @@ export function createMediaController(ports: Ports) {
     },
     async stop() {
       closed = true;
+      invalidateRefresh();
       generation++;
       abort.abort();
       // Stop existing audio immediately even while another device's permission dialog is open.
